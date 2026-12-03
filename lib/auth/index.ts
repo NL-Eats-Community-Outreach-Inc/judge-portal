@@ -1,7 +1,7 @@
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { db } from '@/lib/db';
-import { users } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { users, userRoles } from '@/lib/db/schema';
+import { and, eq } from 'drizzle-orm';
 import type { User } from '@supabase/supabase-js';
 
 export type UserRole = 'super_admin' | 'admin' | 'judge' | 'participant' | 'learner' | 'teacher';
@@ -49,17 +49,41 @@ export const authServer = {
 
   async requireRole(requiredRole: UserRole) {
     const user = await this.requireAuth();
+
     if (user.role !== requiredRole) {
       throw new Error(`${requiredRole} role required`);
     }
+
+    const [assignment] = await db
+      .select({ role: userRoles.role })
+      .from(userRoles)
+      .where(and(eq(userRoles.userId, user.id), eq(userRoles.role, requiredRole)))
+      .limit(1);
+
+    if (!assignment) {
+      throw new Error(`${requiredRole} role assignment required`);
+    }
+
     return user;
   },
 
   async requireAnyRole(requiredRoles: UserRole[]) {
     const user = await this.requireAuth();
 
+    // Check the user's currently active role.
     if (!user.role || !requiredRoles.includes(user.role)) {
       throw new Error(`One of these roles is required: ${requiredRoles.join(', ')}`);
+    }
+
+    // Verify that the active role is actually assigned to this user.
+    const [assignment] = await db
+      .select({ role: userRoles.role })
+      .from(userRoles)
+      .where(and(eq(userRoles.userId, user.id), eq(userRoles.role, user.role)))
+      .limit(1);
+
+    if (!assignment) {
+      throw new Error('Matching role assignment required');
     }
 
     return user;

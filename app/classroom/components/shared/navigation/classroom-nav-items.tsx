@@ -1,4 +1,5 @@
-import { BookOpen, LayoutDashboard } from 'lucide-react';
+import { BookOpen, LayoutDashboard, Users } from 'lucide-react';
+
 import type { ClassroomRole } from '../classroom-layout-client';
 
 export interface ClassroomNavItem {
@@ -12,10 +13,9 @@ export interface ClassroomNavItem {
 /** Navigation destinations shared by the learner and teacher portals. */
 export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
   const basePath = `/classroom/${role}`;
+  const meetTheClassPath = `${basePath}/meet-the-class`;
 
   if (role === 'teacher') {
-    // The teacher dashboard is also the course list; individual courses
-    // are managed beneath /classroom/teacher/courses/[courseSlug].
     return [
       {
         label: 'Your Courses',
@@ -23,6 +23,13 @@ export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
         href: basePath,
         icon: BookOpen,
         active: (path) => path === basePath || path.startsWith(`${basePath}/courses/`),
+      },
+      {
+        label: 'Meet the Class',
+        mobileLabel: 'Class',
+        href: meetTheClassPath,
+        icon: Users,
+        active: (path) => path === meetTheClassPath || path.startsWith(`${meetTheClassPath}/`),
       },
     ];
   }
@@ -41,6 +48,13 @@ export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
       href: `${basePath}/courses`,
       icon: BookOpen,
       active: (path) => path === `${basePath}/courses` || path.startsWith(`${basePath}/courses/`),
+    },
+    {
+      label: 'Meet the Class',
+      mobileLabel: 'Class',
+      href: meetTheClassPath,
+      icon: Users,
+      active: (path) => path === meetTheClassPath || path.startsWith(`${meetTheClassPath}/`),
     },
   ];
 }

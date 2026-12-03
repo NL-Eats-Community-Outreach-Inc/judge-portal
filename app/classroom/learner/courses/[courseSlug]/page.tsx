@@ -13,6 +13,7 @@ import {
   GraduationCap,
   Layers3,
 } from 'lucide-react';
+import { CommentSection } from '@/app/classroom/components/shared/comments/comment-section';
 
 type Lesson = {
   id: string;
@@ -445,6 +446,8 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
           </div>
         )}
       </section>
+
+      <CommentSection type="course" courseSlug={courseSlug} viewerRole="learner" />
 
       {/* Bottom navigation link */}
       <div className="flex justify-start border-t border-border pt-5">
