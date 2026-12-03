@@ -9,7 +9,7 @@ interface LearnerSearchInputProps {
   className?: string;
   autoFocus?: boolean;
 }
- 
+
 /** Reusable controlled search field for learner pages. */
 export function LearnerSearchInput({
   value,
