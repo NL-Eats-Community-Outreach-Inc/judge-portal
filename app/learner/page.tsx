@@ -13,9 +13,6 @@ import {
   Clock3,
   Circle,
 } from 'lucide-react';
-
-import { useLearnerSearch } from './components/search/learner-search-provider';
-
 import { LearnerSearchInput } from './components/search/learner-search-input';
 
 // 1. Define the data types used by the dashboard.
@@ -80,11 +77,10 @@ type CourseWithProgress = {
  * This component:
  * 1. Loads course data and saved lesson progress from the learner APIs.
  * 2. Derives each course's completion count and progress status.
- * 3. Shares course data with the global learner search provider.
- * 4. Filters courses using the shared search query.
- * 5. Groups courses into in-progress, not-started, and completed sections.
- * 6. Renders course cards with progress indicators and course statistics.
- * 7. Handles loading, error, empty-catalogue, and no-search-results states.
+ * 3. Maintains an independent dashboard filter, separate from global mobile search.
+ * 4. Groups courses into in-progress, not-started, and completed sections.
+ * 5. Renders course cards with progress indicators and course statistics.
+ * 6. Handles loading, error, empty-catalogue, and no-search-results states.
  */
 
 export default function LearnerPage() {
@@ -93,8 +89,8 @@ export default function LearnerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Shared search state used by the dashboard and mobile search overlay.
-  const { query: search, setQuery: setSearch, setSearchCourses } = useLearnerSearch();
+  // Dashboard filtering is independent from the global mobile search overlay.
+  const [search, setSearch] = useState('');
 
   // 1. Load course data and progress when the dashboard mounts.
   useEffect(() => {
@@ -190,25 +186,7 @@ export default function LearnerPage() {
     });
   }, [courses, completedLessonIds]);
 
-  // 4. Share the already-loaded course catalogue with mobile search.
-  // This avoids making another API request when the search overlay opens.
-  useEffect(() => {
-    setSearchCourses(
-      coursesWithProgress.map((item) => ({
-        id: item.detail.course.id,
-        title: item.detail.course.title,
-        description: item.detail.course.description,
-        href: `/learner/courses/${item.detail.course.slug}`,
-        modules: item.detail.modules.length,
-        lessons: item.detail.lessons.length,
-        completedLessons: item.completedLessons,
-        totalLessons: item.totalLessons,
-        status: item.status,
-      }))
-    );
-  }, [coursesWithProgress, setSearchCourses]);
-
-  // 5. Filter courses by title or description.
+  // 4. Filter dashboard courses independently from the mobile search overlay.
   const filteredCourses = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -224,14 +202,14 @@ export default function LearnerPage() {
     });
   }, [coursesWithProgress, search]);
 
-  // 6. Group filtered courses by progress status.
+  // 5. Group filtered courses by progress status.
   const inProgressCourses = filteredCourses.filter((item) => item.status === 'in-progress');
 
   const notStartedCourses = filteredCourses.filter((item) => item.status === 'not-started');
 
   const completedCourses = filteredCourses.filter((item) => item.status === 'completed');
 
-  // 7. Return the module and lesson counts shown on a course card.
+  // 6. Return the module and lesson counts shown on a course card.
   function getCourseStats(courseDetail: CourseDetail) {
     return {
       modules: courseDetail.modules.length,

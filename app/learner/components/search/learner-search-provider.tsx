@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { BookOpen, X, ArrowRight } from 'lucide-react';
 import { LearnerSearchInput } from './learner-search-input';
@@ -24,7 +32,9 @@ interface LearnerSearchContextValue {
   openSearch: () => void;
   closeSearch: () => void;
   searchCourses: LearnerSearchCourse[];
-  setSearchCourses: (courses: LearnerSearchCourse[]) => void;
+  isLoadingCourses: boolean;
+  searchError: string | null;
+  retrySearch: () => void;
 }
 
 const LearnerSearchContext = createContext<LearnerSearchContextValue | null>(null);
@@ -36,19 +46,119 @@ interface LearnerSearchProviderProps {
 export function LearnerSearchProvider({ children }: LearnerSearchProviderProps) {
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchCourses, setSearchCoursesState] = useState<LearnerSearchCourse[]>([]);
+  const [searchCourses, setSearchCourses] = useState<LearnerSearchCourse[]>([]);
+  const [isLoadingCourses, setIsLoadingCourses] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasLoadedCourses, setHasLoadedCourses] = useState(false);
+  const loadPromiseRef = useRef<Promise<void> | null>(null);
+
+  // The search provider owns its catalogue so search also works when a learner
+  // opens a course or lesson directly without first visiting the dashboard.
+  const loadSearchCourses = useCallback(
+    async (force = false) => {
+      if (hasLoadedCourses && !force) return;
+
+      // Reuse an in-flight request if the search is opened more than once.
+      if (loadPromiseRef.current) {
+        await loadPromiseRef.current;
+        return;
+      }
+
+      const request = (async () => {
+        setIsLoadingCourses(true);
+        setSearchError(null);
+
+        try {
+          const [coursesResponse, progressResponse] = await Promise.all([
+            fetch('/api/learner/catalog'),
+            fetch('/api/learner/progress'),
+          ]);
+
+          const [coursesData, progressData] = await Promise.all([
+            coursesResponse.json(),
+            progressResponse.json(),
+          ]);
+
+          if (!coursesResponse.ok) {
+            throw new Error(coursesData.error_message || 'Failed to load courses');
+          }
+
+          if (!progressResponse.ok) {
+            throw new Error(progressData.error_message || 'Failed to load lesson progress');
+          }
+
+          if (!Array.isArray(coursesData) || !Array.isArray(progressData)) {
+            throw new Error('Unexpected search data response');
+          }
+
+          const completedLessonIds = new Set<string>(
+            progressData
+              .filter((item: { lessonId?: string; completed?: boolean }) => item.completed)
+              .map((item: { lessonId?: string }) => item.lessonId)
+              .filter((lessonId: string | undefined): lessonId is string => Boolean(lessonId))
+          );
+
+          const mappedCourses: LearnerSearchCourse[] = coursesData.map((detail) => {
+            const modules = Array.isArray(detail.modules) ? detail.modules : [];
+            const lessons = Array.isArray(detail.lessons) ? detail.lessons : [];
+            const totalLessons = lessons.length;
+            const completedLessons = lessons.filter((lesson: { id: string }) =>
+              completedLessonIds.has(lesson.id)
+            ).length;
+
+            let status: LearnerSearchCourse['status'] = 'not-started';
+
+            if (totalLessons > 0 && completedLessons === totalLessons) {
+              status = 'completed';
+            } else if (completedLessons > 0) {
+              status = 'in-progress';
+            }
+
+            return {
+              id: detail.course.id,
+              title: detail.course.title,
+              description: detail.course.description,
+              href: `/learner/courses/${detail.course.slug}`,
+              modules: modules.length,
+              lessons: totalLessons,
+              completedLessons,
+              totalLessons,
+              status,
+            };
+          });
+
+          setSearchCourses(mappedCourses);
+          setHasLoadedCourses(true);
+        } catch (error) {
+          console.error('Failed to load learner search catalogue:', error);
+          setSearchError(error instanceof Error ? error.message : 'Unable to load courses');
+        } finally {
+          setIsLoadingCourses(false);
+          loadPromiseRef.current = null;
+        }
+      })();
+
+      loadPromiseRef.current = request;
+      await request;
+    },
+    [hasLoadedCourses]
+  );
 
   const openSearch = useCallback(() => {
     setIsSearchOpen(true);
-  }, []);
+    void loadSearchCourses();
+  }, [loadSearchCourses]);
 
   const closeSearch = useCallback(() => {
     setIsSearchOpen(false);
+    setQuery('');
   }, []);
 
-  const setSearchCourses = useCallback((courses: LearnerSearchCourse[]) => {
-    setSearchCoursesState(courses);
-  }, []);
+  const retrySearch = useCallback(() => {
+    setHasLoadedCourses(false);
+    setSearchError(null);
+    void loadSearchCourses(true);
+  }, [loadSearchCourses]);
 
   // Filter the shared course catalogue using the current query.
   const filteredCourses = useMemo(() => {
@@ -89,9 +199,20 @@ export function LearnerSearchProvider({ children }: LearnerSearchProviderProps) 
       openSearch,
       closeSearch,
       searchCourses,
-      setSearchCourses,
+      isLoadingCourses,
+      searchError,
+      retrySearch,
     }),
-    [query, isSearchOpen, openSearch, closeSearch, searchCourses, setSearchCourses]
+    [
+      query,
+      isSearchOpen,
+      openSearch,
+      closeSearch,
+      searchCourses,
+      isLoadingCourses,
+      searchError,
+      retrySearch,
+    ]
   );
 
   return (
@@ -138,7 +259,29 @@ export function LearnerSearchProvider({ children }: LearnerSearchProviderProps) 
 
             {/* Search results */}
             <div className="mt-6 flex-1">
-              {!query.trim() ? (
+              {isLoadingCourses ? (
+                <div className="py-10 text-center">
+                  <BookOpen className="mx-auto mb-3 h-9 w-9 animate-pulse text-muted-foreground/60" />
+                  <p className="font-medium">Loading courses...</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Getting your course catalogue ready.
+                  </p>
+                </div>
+              ) : searchError ? (
+                <div className="py-10 text-center">
+                  <p role="alert" className="font-medium text-destructive">
+                    Unable to load courses
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{searchError}</p>
+                  <button
+                    type="button"
+                    onClick={retrySearch}
+                    className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : !query.trim() ? (
                 <div className="py-10 text-center">
                   <BookOpen className="mx-auto mb-3 h-9 w-9 text-muted-foreground/60" />
 
