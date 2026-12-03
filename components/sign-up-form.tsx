@@ -21,7 +21,7 @@ type UserRole = 'judge' | 'participant' | 'learner';
 const ROLE_HOME: Record<UserRole, string> = {
   judge: '/judge',
   participant: '/participant',
-  learner: '/classroom/learner'
+  learner: '/classroom/learner',
 };
 
 /**
@@ -601,8 +601,8 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
                             : role === 'judge'
                               ? 'Judge'
                               : role === 'participant'
-                                ? 'Participant' :
-                                null
+                                ? 'Participant'
+                                : null
                         )
                         .join(', ')}
                     </p>

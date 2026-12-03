@@ -36,6 +36,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
+import { CommentSection } from '@/app/classroom/components/shared/comments/comment-section';
 
 // 1. Define the route parameters, lesson response, and saved progress types.
 
@@ -142,6 +143,7 @@ export default function LessonPage({ params }: LessonPageProps) {
 
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [courseSlug, setCourseSlug] = useState<string | null>(null);
+  const [moduleSlug, setModuleSlug] = useState<string | null>(null);
   const [nextLesson, setNextLesson] = useState<{
     id: string;
     title: string;
@@ -169,10 +171,16 @@ export default function LessonPage({ params }: LessonPageProps) {
       setCompleted(false);
 
       try {
-        const { courseSlug, moduleSlug, lessonSlug } = await params;
+        const {
+          courseSlug: currentCourseSlug,
+          moduleSlug: currentModuleSlug,
+          lessonSlug,
+        } = await params;
+
         if (cancelled) return;
 
-        setCourseSlug(courseSlug);
+        setCourseSlug(currentCourseSlug);
+        setModuleSlug(currentModuleSlug);
 
         // This route is learner-only. Teacher editing lives under /classroom/teacher.
         {
@@ -180,7 +188,7 @@ export default function LessonPage({ params }: LessonPageProps) {
           void (async () => {
             try {
               const response = await fetch(
-                `/api/learner/courses/${encodeURIComponent(courseSlug)}`
+                `/api/learner/courses/${encodeURIComponent(currentCourseSlug)}`
               );
               if (!response.ok) return;
 
@@ -216,7 +224,10 @@ export default function LessonPage({ params }: LessonPageProps) {
           })();
         }
 
-        const query = new URLSearchParams({ courseSlug, moduleSlug });
+        const query = new URLSearchParams({
+          courseSlug: currentCourseSlug,
+          moduleSlug: currentModuleSlug,
+        });
         const lessonResponse = await fetch(
           `/api/learner/lessons/${encodeURIComponent(lessonSlug)}?${query.toString()}`
         );
@@ -657,6 +668,16 @@ export default function LessonPage({ params }: LessonPageProps) {
                 </p>
               )}
             </section>
+
+            {courseSlug && moduleSlug && (
+              <CommentSection
+                type="lesson"
+                courseSlug={courseSlug}
+                moduleSlug={moduleSlug}
+                lessonSlug={lesson.lesson.slug}
+                viewerRole="learner"
+              />
+            )}
 
             {/* Lesson navigation */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">

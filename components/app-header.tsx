@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,10 +20,15 @@ import {
   ArrowLeftRight,
   Check,
   Loader2,
+  Camera,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth/client';
 import { ROLE_THEME, type AppRole } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import Image from 'next/image';
+import { createPortal } from 'react-dom';
 
 export interface AppHeaderProps {
   role: AppRole;
@@ -53,6 +58,26 @@ function truncate(value: string, maxLength: number) {
   return value.length > maxLength ? value.substring(0, maxLength - 3) + '...' : value;
 }
 
+interface UserProfile {
+  userId: string;
+  displayName: string;
+  avatarPath: string | null;
+  bio: string | null;
+  updatedAt: string;
+}
+
+function getAvatarUrl(path: string | null) {
+  if (!path) return null;
+
+  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+  if (!baseUrl) return null;
+
+  const safePath = path.split('/').map(encodeURIComponent).join('/');
+
+  return `${baseUrl}/storage/v1/object/public/avatars/${safePath}`;
+}
+
 export function AppHeader({
   role,
   title,
@@ -73,9 +98,47 @@ export function AppHeader({
   const [sessionEmail, setSessionEmail] = useState<string | null | undefined>(email);
   const [switchingRole, setSwitchingRole] = useState<AppRole | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
+  const [profilePanelPosition, setProfilePanelPosition] = useState({ top: 16, left: 16 });
 
   const theme = ROLE_THEME[activeRole];
   const RoleIcon = theme.icon;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfile() {
+      try {
+        const response = await fetch('/api/profile');
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (!cancelled && data.profile) {
+          setProfile(data.profile);
+          setDisplayName(data.profile.displayName);
+          setBio(data.profile.bio ?? '');
+        }
+      } catch {
+        console.error('Could not load user profile');
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setActiveRole(role);
@@ -165,6 +228,120 @@ export function AppHeader({
     }
   };
 
+  const openProfileEditor = () => {
+    setDisplayName(profile?.displayName ?? '');
+    setBio(profile?.bio ?? '');
+    setProfileError(null);
+
+    const triggerRect = accountTriggerRef.current?.getBoundingClientRect();
+    const panelWidth = 400;
+    const panelMaxHeight = Math.min(680, window.innerHeight - 32);
+
+    if (triggerRect) {
+      const isMobile = window.innerWidth < 768;
+      const left = isMobile ? 16 : Math.max(16, triggerRect.left - panelWidth - 12);
+      const top = Math.max(16, Math.min(triggerRect.top, window.innerHeight - panelMaxHeight - 16));
+
+      setProfilePanelPosition({ top, left });
+    } else {
+      setProfilePanelPosition({ top: 16, left: 16 });
+    }
+
+    setProfileOpen(true);
+  };
+
+  const saveProfile = async () => {
+    setSavingProfile(true);
+    setProfileError(null);
+
+    try {
+      const response = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName, bio }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error_message ?? 'Could not save profile');
+      }
+
+      setProfile(data.profile);
+      setProfileOpen(false);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Could not save profile');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const uploadAvatar = async (file?: File) => {
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfileError('Only JPEG, PNG, and WebP images are supported.');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileError('Images must be 5 MB or smaller.');
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setProfileError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file);
+
+      const response = await fetch('/api/profile/avatar', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error_message ?? 'Could not upload avatar');
+      }
+
+      setProfile(data.profile);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Could not upload avatar');
+    } finally {
+      setUploadingAvatar(false);
+
+      if (avatarInputRef.current) {
+        avatarInputRef.current.value = '';
+      }
+    }
+  };
+
+  const removeAvatar = async () => {
+    setUploadingAvatar(true);
+    setProfileError(null);
+
+    try {
+      const response = await fetch('/api/profile/avatar', {
+        method: 'DELETE',
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error_message ?? 'Could not remove avatar');
+      }
+
+      setProfile(data.profile);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Could not remove avatar');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const hasSettings = Boolean(onOpenSettings || settingsHref);
   const displayEmail = sessionEmail ?? '';
   const username = displayEmail.split('@')[0];
@@ -241,15 +418,29 @@ export function AppHeader({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={accountTriggerRef}
                   variant="ghost"
-                  className="flex items-center gap-2 px-2 md:px-4"
+                  className="flex items-center gap-2 px-2 md:px-3"
                   aria-label="Account menu"
                 >
-                  <User className="h-4 w-4" />
-                  <span className="text-sm hidden sm:inline lg:hidden">
-                    {truncate(username, 15)}
+                  {profile?.avatarPath ? (
+                    <Image
+                      src={getAvatarUrl(profile.avatarPath) ?? ''}
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="h-8 w-8 rounded-full object-cover border border-border"
+                    />
+                  ) : (
+                    <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
+                      <User className="h-4 w-4" />
+                    </div>
+                  )}
+
+                  <span className="text-sm font-medium hidden sm:inline">
+                    {truncate(profile?.displayName ?? username, 20)}
                   </span>
-                  <span className="text-sm hidden lg:inline">{truncate(displayEmail, 25)}</span>
+
                   <Badge
                     variant="outline"
                     className={cn('text-xs hidden md:inline-flex', theme.badge)}
@@ -260,6 +451,10 @@ export function AppHeader({
               </DropdownMenuTrigger>
 
               <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem onSelect={openProfileEditor}>
+                  <Pencil className="h-4 w-4 mr-2" />
+                  Edit profile
+                </DropdownMenuItem>
                 <DropdownMenuItem className="sm:hidden" disabled>
                   <User className="h-4 w-4 mr-2" />
                   {truncate(displayEmail, 20)}
@@ -314,6 +509,173 @@ export function AppHeader({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {profileOpen &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[200] bg-black/30"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setProfileOpen(false);
+                  }
+                }}
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="profile-editor-title"
+                  style={{
+                    top: profilePanelPosition.top,
+                    left: profilePanelPosition.left,
+                    maxHeight: 'calc(100dvh - 32px)',
+                  }}
+                  className="fixed flex w-[calc(100vw-32px)] max-w-[400px] flex-col overflow-y-auto rounded-xl border border-border bg-background p-6 shadow-2xl"
+                >
+                  <div className="mb-5 flex items-center justify-between">
+                    <div>
+                      <h2 id="profile-editor-title" className="text-lg font-semibold">
+                        Edit profile
+                      </h2>
+                      <p className="text-sm text-muted-foreground">Customize how others see you.</p>
+                    </div>
+
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setProfileOpen(false)}
+                      aria-label="Close profile editor"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <div className="mb-5 flex flex-col items-center gap-3">
+                    <div className="relative">
+                      {profile?.avatarPath ? (
+                        <Image
+                          src={getAvatarUrl(profile.avatarPath) ?? ''}
+                          alt="Profile picture"
+                          width={96}
+                          height={96}
+                          className="h-24 w-24 rounded-full border border-border object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-24 w-24 items-center justify-center rounded-full bg-muted">
+                          <User className="h-10 w-10 text-muted-foreground" />
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => avatarInputRef.current?.click()}
+                        disabled={uploadingAvatar}
+                        className="absolute bottom-0 right-0 rounded-full bg-primary p-2 text-primary-foreground shadow hover:opacity-90 disabled:opacity-50"
+                        aria-label="Change profile picture"
+                      >
+                        {uploadingAvatar ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(event) => uploadAvatar(event.target.files?.[0])}
+                    />
+
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => avatarInputRef.current?.click()}
+                        disabled={uploadingAvatar}
+                        className="text-sm text-primary hover:underline"
+                      >
+                        Change picture
+                      </button>
+
+                      {profile?.avatarPath && (
+                        <button
+                          type="button"
+                          onClick={removeAvatar}
+                          disabled={uploadingAvatar}
+                          className="text-sm text-destructive hover:underline"
+                        >
+                          Remove picture
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mb-5 space-y-2">
+                    <label htmlFor="profile-display-name" className="text-sm font-medium">
+                      Display name
+                    </label>
+                    <input
+                      id="profile-display-name"
+                      value={displayName}
+                      onChange={(event) => setDisplayName(event.target.value)}
+                      maxLength={40}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                      placeholder="Your display name"
+                    />
+                    <p className="text-right text-xs text-muted-foreground">
+                      {displayName.length}/40
+                    </p>
+                  </div>
+
+                  <div className="mb-5 space-y-2">
+                    <label htmlFor="profile-bio" className="text-sm font-medium">
+                      Bio
+                    </label>
+                    <textarea
+                      id="profile-bio"
+                      value={bio}
+                      onChange={(event) => setBio(event.target.value)}
+                      maxLength={160}
+                      rows={3}
+                      className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                      placeholder="Tell people a little about yourself..."
+                    />
+                    <p className="text-right text-xs text-muted-foreground">{bio.length}/160</p>
+                  </div>
+
+                  {profileError && (
+                    <p role="alert" className="mb-4 text-sm text-destructive">
+                      {profileError}
+                    </p>
+                  )}
+
+                  <div className="mt-auto flex justify-end gap-2 border-t border-border pt-4">
+                    <Button
+                      variant="outline"
+                      onClick={() => setProfileOpen(false)}
+                      disabled={savingProfile || uploadingAvatar}
+                    >
+                      Cancel
+                    </Button>
+
+                    <Button
+                      onClick={() => void saveProfile()}
+                      disabled={savingProfile || uploadingAvatar || !displayName.trim()}
+                    >
+                      {savingProfile ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        'Save changes'
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
         </div>
       </div>
     </header>

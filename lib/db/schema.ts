@@ -12,6 +12,8 @@ import {
   pgEnum,
   primaryKey,
   boolean,
+  varchar,
+  date,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -196,6 +198,104 @@ export const learnerProgress = pgTable(
   })
 );
 
+export const courseComments = pgTable(
+  'course_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    courseId: uuid('course_id')
+      .references(() => courses.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    content: text('content').notNull(),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+
+    deletedAt: timestamp('deleted_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+  },
+  (table) => ({
+    courseIdx: index('idx_course_comments_course')
+      .on(table.courseId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+
+    userIdx: index('idx_course_comments_user').on(table.userId),
+
+    checkLength: check(
+      'course_comment_length',
+      sql`char_length(trim(${table.content})) BETWEEN 1 AND 2000`
+    ),
+  })
+);
+
+export const lessonComments = pgTable(
+  'lesson_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    lessonId: uuid('lesson_id')
+      .references(() => lessons.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    content: text('content').notNull(),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+
+    deletedAt: timestamp('deleted_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+  },
+  (table) => ({
+    lessonIdx: index('idx_lesson_comments_lesson')
+      .on(table.lessonId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+
+    userIdx: index('idx_lesson_comments_user').on(table.userId),
+
+    checkLength: check(
+      'lesson_comment_length',
+      sql`char_length(trim(${table.content})) BETWEEN 1 AND 2000`
+    ),
+  })
+);
+
 export const users = pgTable(
   'users',
   {
@@ -215,6 +315,46 @@ export const users = pgTable(
   },
   (table) => ({
     organizationIdx: index('idx_users_organization').on(table.organizationId),
+  })
+);
+
+export const userProfiles = pgTable('user_profiles', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+
+  displayName: varchar('display_name', { length: 40 }).notNull().default('New user'),
+
+  avatarPath: text('avatar_path'),
+
+  bio: varchar('bio', { length: 160 }),
+
+  updatedAt: timestamp('updated_at', {
+    withTimezone: true,
+    mode: 'string',
+  })
+    .default(sql`timezone('utc'::text, now())`)
+    .notNull()
+    .$onUpdate(() => sql`timezone('utc'::text, now())`),
+});
+
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type NewUserProfile = typeof userProfiles.$inferInsert;
+
+export const profileUpdateLimits = pgTable(
+  'profile_update_limits',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    usageDate: date('usage_date').notNull(),
+
+    updateCount: integer('update_count').notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.usageDate] }),
+    usageDateIdx: index('idx_profile_update_limits_usage_date').on(table.usageDate),
   })
 );
 
@@ -570,3 +710,9 @@ export type NewLearnerProgress = typeof learnerProgress.$inferInsert;
 
 export type UserRole = typeof userRoles.$inferSelect;
 export type NewUserRole = typeof userRoles.$inferInsert;
+
+export type CourseComment = typeof courseComments.$inferSelect;
+export type NewCourseComment = typeof courseComments.$inferInsert;
+
+export type LessonComment = typeof lessonComments.$inferSelect;
+export type NewLessonComment = typeof lessonComments.$inferInsert;

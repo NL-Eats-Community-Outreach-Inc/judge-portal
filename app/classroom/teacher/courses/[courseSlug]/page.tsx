@@ -735,7 +735,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
                               >
                                 {lesson.sanityDocumentId ? (
                                   <Link
-                                    href={`/classroom/teacher/courses/${courseData.course.slug}/module/${module.slug}/lessons/${lesson.slug}`}
+                                    href={`/classroom/teacher/courses/${courseData.course.slug}/module/${module.slug}/lessons/${lesson.slug}/edit`}
                                     className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 py-1 transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                                   >
                                     {lessonContent}

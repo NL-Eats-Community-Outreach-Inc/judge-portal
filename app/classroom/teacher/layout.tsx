@@ -5,9 +5,13 @@ import { ClassroomLayoutClient } from '../components/shared/classroom-layout-cli
 
 /** Teacher-only route guard. */
 export default async function TeacherLayout({ children }: { children: React.ReactNode }) {
-  const user = await authServer.requireAnyRole(['teacher']);
+  const user = await authServer.getUser();
+
   if (!user) redirect('/auth/login');
   if (user.role !== 'teacher') redirect('/classroom');
+
+  // Verify the teacher role is actually assigned to this account.
+  await authServer.requireTeacher();
 
   return (
     <ClassroomLayoutClient user={user} role="teacher">
