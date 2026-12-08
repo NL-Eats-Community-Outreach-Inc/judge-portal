@@ -8,6 +8,7 @@ import { PortableText } from '@portabletext/react';
 import type { PortableTextBlock } from '@portabletext/types';
 import LessonVideoPlayer from '@/app/classroom/components/shared/LessonVideoPlayer';
 import FileBlockViewer from '@/app/classroom/components/shared/FileBlockViewer';
+import { CommentSection } from '@/app/classroom/components/shared/comments/comment-section';
 
 type LessonContentBlock = {
   _key: string;
@@ -240,6 +241,14 @@ export default function TeacherLessonViewerPage({ params }: LessonPageProps) {
           })
         )}
       </section>
+
+      <CommentSection
+        type="lesson"
+        courseSlug={courseSlug}
+        moduleSlug={moduleSlug}
+        lessonSlug={data.lesson.slug}
+        viewerRole="teacher"
+      />
 
       <footer className="border-t border-border pt-5">
         <Link
