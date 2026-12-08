@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { use, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { use, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -80,6 +80,8 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
   const [managementSuccess, setManagementSuccess] = useState<string | null>(null);
   const [deletingLessonId, setDeletingLessonId] = useState<string | null>(null);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
+  const moduleRefs = useRef<Record<string, HTMLElement | null>>({});
+  const pendingModuleScrollId = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +141,19 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
     [courseData]
   );
 
+  useEffect(() => {
+    const moduleId = pendingModuleScrollId.current;
+    if (!moduleId) return;
+
+    const moduleElement = moduleRefs.current[moduleId];
+    if (!moduleElement) return;
+
+    pendingModuleScrollId.current = null;
+    requestAnimationFrame(() => {
+      moduleElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }, [sortedModules]);
+
   const sortedLessons = useMemo(
     () =>
       [...(courseData?.lessons ?? [])].sort(
@@ -194,10 +209,11 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
       }
 
       const createdModule = result.module ?? result.data ?? result;
-      await refreshCourse();
       if (typeof createdModule.id === 'string') {
+        pendingModuleScrollId.current = createdModule.id;
         setOpenModules((current) => ({ ...current, [createdModule.id]: true }));
       }
+      await refreshCourse();
       setModuleTitle('');
       setModuleDescription('');
       setShowModuleForm(false);
@@ -550,6 +566,9 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
               return (
                 <section
                   key={module.id}
+                  ref={(element) => {
+                    moduleRefs.current[module.id] = element;
+                  }}
                   className="overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary/30"
                 >
                   {/* Module accordion header */}

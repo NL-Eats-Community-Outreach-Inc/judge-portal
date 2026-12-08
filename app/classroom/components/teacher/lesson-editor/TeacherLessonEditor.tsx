@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   defineDecorator,
@@ -10,9 +10,11 @@ import {
   keyGenerator,
   PortableTextEditable,
   useEditor,
+  useEditorSelector,
   type PortableTextBlock,
   type TextBlockRenderProps,
 } from '@portabletext/editor';
+import * as selectors from '@portabletext/editor/selectors';
 import Image from 'next/image';
 import { EventListenerPlugin, NodePlugin } from '@portabletext/editor/plugins';
 import { uploadVideo } from '@/lib/mux/upload-video';
@@ -56,21 +58,44 @@ const textBlockNode = defineTextBlock({
   type: 'block',
   render: (props: TextBlockRenderProps) => {
     const style = props.node.style;
+    const listItem = props.node.listItem;
+    const level = Math.max(1, Number(props.node.level ?? 1));
 
+    // Tailwind Preflight resets heading sizes, so the editor must set them explicitly.
     let children = props.children;
-
-    if (style === 'h1') children = <h1>{children}</h1>;
-    else if (style === 'h2') children = <h2>{children}</h2>;
-    else if (style === 'h3') children = <h3>{children}</h3>;
-    else if (style === 'blockquote') {
-      children = <blockquote>{children}</blockquote>;
+    if (style === 'h1') {
+      children = (
+        <h1 className="my-3 text-3xl font-bold leading-tight tracking-tight">{children}</h1>
+      );
+    } else if (style === 'h2') {
+      children = (
+        <h2 className="my-3 text-2xl font-semibold leading-tight tracking-tight">{children}</h2>
+      );
+    } else if (style === 'h3') {
+      children = <h3 className="my-2 text-xl font-semibold leading-snug">{children}</h3>;
+    } else if (style === 'blockquote') {
+      children = (
+        <blockquote className="my-3 border-l-4 border-primary/40 pl-4 italic text-muted-foreground">
+          {children}
+        </blockquote>
+      );
     }
+
+    // Portable Text stores list metadata on each block; it does not render markers itself.
+    // display:list-item makes the browser render the bullet/number marker for each block.
+    const listClass =
+      listItem === 'bullet'
+        ? 'list-item list-outside list-disc pl-1'
+        : listItem === 'number'
+          ? 'list-item list-outside list-decimal pl-1'
+          : '';
 
     return (
       <div
         {...props.attributes}
-        style={{ marginBottom: '0.75rem' }}
-        data-list-item={props.node.listItem}
+        className={`mb-3 ${listClass}`.trim()}
+        style={{ marginLeft: listItem ? `${(level - 1) * 1.5}rem` : undefined }}
+        data-list-item={listItem}
         data-level={props.node.level}
       >
         {children}
@@ -119,55 +144,105 @@ function createEmptyTextBlock(): ContentBlock {
   };
 }
 
-function EditorToolbar() {
-  const editor = useEditor();
-
-  const buttons = [
-    { label: 'B', type: 'decorator', value: 'strong', title: 'Bold' },
-    { label: 'I', type: 'decorator', value: 'em', title: 'Italic' },
-    { label: 'U', type: 'decorator', value: 'underline', title: 'Underline' },
-    { label: 'H1', type: 'style', value: 'h1', title: 'Heading 1' },
-    { label: 'H2', type: 'style', value: 'h2', title: 'Heading 2' },
-    { label: 'H3', type: 'style', value: 'h3', title: 'Heading 3' },
-    { label: 'P', type: 'style', value: 'normal', title: 'Paragraph' },
-    { label: 'Quote', type: 'style', value: 'blockquote', title: 'Blockquote' },
-    { label: '• List', type: 'list', value: 'bullet', title: 'Bullet list' },
-    { label: '1. List', type: 'list', value: 'number', title: 'Numbered list' },
-  ];
-
+function ToolbarButton({
+  label,
+  title,
+  active,
+  onClick,
+}: {
+  label: string;
+  title: string;
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
-    <div className="flex flex-wrap gap-2 border-b border-gray-200 p-3">
-      {buttons.map((button) => (
-        <button
-          key={`${button.type}-${button.value}`}
-          type="button"
-          title={button.title}
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            if (button.type === 'decorator') {
-              editor.send({
-                type: 'decorator.toggle',
-                decorator: button.value,
-              });
-            } else if (button.type === 'style') {
-              editor.send({
-                type: 'style.toggle',
-                style: button.value,
-              });
-            } else {
-              editor.send({
-                type: 'list item.toggle',
-                listItem: button.value,
-              });
-            }
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
+        active
+          ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+          : 'border-border bg-background text-foreground hover:bg-muted'
+      }`}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
 
-            editor.send({ type: 'focus' });
-          }}
-        >
-          {button.label}
-        </button>
-      ))}
+function DecoratorButton({
+  label,
+  decorator,
+  title,
+}: {
+  label: string;
+  decorator: string;
+  title: string;
+}) {
+  const editor = useEditor();
+  const active = useEditorSelector(editor, selectors.isActiveDecorator(decorator));
+  return (
+    <ToolbarButton
+      label={label}
+      title={title}
+      active={active}
+      onClick={() => {
+        editor.send({ type: 'decorator.toggle', decorator });
+        editor.send({ type: 'focus' });
+      }}
+    />
+  );
+}
+
+function StyleButton({ label, style, title }: { label: string; style: string; title: string }) {
+  const editor = useEditor();
+  const active = useEditorSelector(editor, selectors.isActiveStyle(style));
+  return (
+    <ToolbarButton
+      label={label}
+      title={title}
+      active={active}
+      onClick={() => {
+        editor.send({ type: 'style.toggle', style });
+        editor.send({ type: 'focus' });
+      }}
+    />
+  );
+}
+
+function ListButton({ label, list, title }: { label: string; list: string; title: string }) {
+  const editor = useEditor();
+  const active = useEditorSelector(editor, selectors.isActiveListItem(list));
+  return (
+    <ToolbarButton
+      label={label}
+      title={title}
+      active={active}
+      onClick={() => {
+        editor.send({ type: 'list item.toggle', listItem: list });
+        editor.send({ type: 'focus' });
+      }}
+    />
+  );
+}
+
+function EditorToolbar() {
+  return (
+    <div className="flex flex-wrap gap-2 border-b border-border bg-card p-3">
+      <DecoratorButton label="B" decorator="strong" title="Bold" />
+      <DecoratorButton label="I" decorator="em" title="Italic" />
+      <DecoratorButton label="U" decorator="underline" title="Underline" />
+      <StyleButton label="H1" style="h1" title="Heading 1" />
+      <StyleButton label="H2" style="h2" title="Heading 2" />
+      <StyleButton label="H3" style="h3" title="Heading 3" />
+      <StyleButton label="P" style="normal" title="Paragraph" />
+      <StyleButton label="Quote" style="blockquote" title="Blockquote" />
+      <ListButton label="• List" list="bullet" title="Bullet list" />
+      <ListButton label="1. List" list="number" title="Numbered list" />
     </div>
   );
 }
@@ -196,11 +271,11 @@ function RichTextEditor({
 
       <NodePlugin nodes={editorNodes} />
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <EditorToolbar />
 
         <PortableTextEditable
-          className="min-h-[320px] p-5 outline-none"
+          className="min-h-[320px] bg-card p-5 text-foreground outline-none"
           style={{
             lineHeight: 1.75,
             whiteSpace: 'pre-wrap',
@@ -235,6 +310,8 @@ export default function TeacherLessonEditor({
   const [contentBlocks, setContentBlocks] = useState<ContentBlock[]>([]);
   const [editorKey, setEditorKey] = useState(0);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const blockRefs = useRef<Record<string, HTMLElement | null>>({});
+  const addContentRef = useRef<HTMLDivElement | null>(null);
   const [muxAssets, setMuxAssets] = useState<
     Array<{
       id: string;
@@ -400,17 +477,27 @@ export default function TeacherLessonEditor({
         }
       );
 
-      const data = await response.json();
+      const responseText = await response.text();
+      let data: { error?: string; lesson?: { slug?: string } };
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        const detail = responseText.trim().slice(0, 300);
+        throw new Error(
+          `Save failed (${response.status} ${response.statusText}). The server returned a non-JSON response${detail ? `: ${detail}` : '.'}`
+        );
+      }
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to save lesson.');
+        throw new Error(data.error || `Save failed (${response.status} ${response.statusText}).`);
       }
 
       const savedLessonSlug = data.lesson?.slug;
       setSuccess(true);
       if (typeof savedLessonSlug === 'string' && savedLessonSlug !== lessonSlug) {
         router.replace(
-          `/classroom/teacher/courses/${encodeURIComponent(courseSlug)}/module/${encodeURIComponent(moduleSlug)}/lessons/${encodeURIComponent(savedLessonSlug)}`
+          `/classroom/teacher/courses/${encodeURIComponent(courseSlug)}/module/${encodeURIComponent(moduleSlug)}/lessons/${encodeURIComponent(savedLessonSlug)}/edit`
         );
       }
     } catch (err) {
@@ -421,7 +508,7 @@ export default function TeacherLessonEditor({
   }
 
   if (loading) {
-    return <div className="p-8 text-sm text-gray-500">Loading lesson editor...</div>;
+    return <div className="p-8 text-sm text-muted-foreground">Loading lesson editor...</div>;
   }
 
   if (!loaded && error) {
@@ -452,6 +539,11 @@ export default function TeacherLessonEditor({
     setContentBlocks((current) => [...current, block]);
     setShowAddMenu(false);
     setSuccess(false);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        blockRefs.current[block._key]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
   }
 
   function moveBlock(index: number, direction: -1 | 1) {
@@ -596,14 +688,14 @@ export default function TeacherLessonEditor({
     <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-gray-500">TEACHER WORKSPACE</p>
-          <h1 className="text-2xl font-semibold text-gray-900">Edit lesson</h1>
+          <p className="text-sm font-medium text-muted-foreground">TEACHER WORKSPACE</p>
+          <h1 className="text-2xl font-semibold text-foreground">Edit lesson</h1>
         </div>
         <button
           type="button"
           onClick={saveLesson}
           disabled={!loaded || loading || saving}
-          className="rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+          className="rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white hover:bg-foreground/90 disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save lesson'}
         </button>
@@ -628,9 +720,9 @@ export default function TeacherLessonEditor({
         </div>
       )}
 
-      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5">
         <div>
-          <label htmlFor="lesson-title" className="mb-2 block text-sm font-medium text-gray-700">
+          <label htmlFor="lesson-title" className="mb-2 block text-sm font-medium text-foreground">
             Lesson title
           </label>
           <input
@@ -650,12 +742,12 @@ export default function TeacherLessonEditor({
               }
               setSuccess(false);
             }}
-            className="w-full rounded-lg border border-gray-300 px-4 py-3 text-lg outline-none focus:border-blue-500"
+            className="w-full rounded-lg border border-input px-4 py-3 text-lg outline-none focus:border-blue-500"
             placeholder="Enter a lesson title..."
           />
         </div>
         <div>
-          <label htmlFor="lesson-slug" className="mb-2 block text-sm font-medium text-gray-700">
+          <label htmlFor="lesson-slug" className="mb-2 block text-sm font-medium text-foreground">
             Lesson URL slug
           </label>
           <input
@@ -666,17 +758,17 @@ export default function TeacherLessonEditor({
               setSlugManuallyEdited(true);
               setSuccess(false);
             }}
-            className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-blue-500"
+            className="w-full rounded-lg border border-input px-4 py-3 outline-none focus:border-blue-500"
             placeholder="lesson-url-slug"
           />
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-xs text-muted-foreground">
             Used in the lesson URL. It is normalized and made unique when saved.
           </p>
         </div>
         <div>
           <label
             htmlFor="lesson-description"
-            className="mb-2 block text-sm font-medium text-gray-700"
+            className="mb-2 block text-sm font-medium text-foreground"
           >
             Description
           </label>
@@ -688,7 +780,7 @@ export default function TeacherLessonEditor({
               setSuccess(false);
             }}
             rows={3}
-            className="w-full resize-y rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-blue-500"
+            className="w-full resize-y rounded-lg border border-input px-4 py-3 outline-none focus:border-blue-500"
             placeholder="What will learners learn in this lesson?"
           />
         </div>
@@ -696,8 +788,8 @@ export default function TeacherLessonEditor({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Lesson content</h2>
-          <p className="text-sm text-gray-500">
+          <h2 className="text-lg font-semibold text-foreground">Lesson content</h2>
+          <p className="text-sm text-muted-foreground">
             Add, edit, duplicate, remove, and reorder content blocks.
           </p>
         </div>
@@ -705,14 +797,17 @@ export default function TeacherLessonEditor({
         {contentBlocks.map((block, index) => (
           <section
             key={block._key}
-            className="space-y-4 rounded-xl border border-gray-200 bg-white p-5"
+            ref={(element) => {
+              blockRefs.current[block._key] = element;
+            }}
+            className="space-y-4 rounded-xl border border-border bg-card p-5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
+                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                   {index + 1}
                 </span>
-                <h3 className="font-semibold text-gray-900">
+                <h3 className="font-semibold text-foreground">
                   {(
                     {
                       textBlock: 'Text',
@@ -780,15 +875,15 @@ export default function TeacherLessonEditor({
 
             {block._type === 'videoBlock' && (
               <div className="space-y-3">
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Video title
                   <input
                     value={String(block.title ?? '')}
                     onChange={(event) => updateBlock(block._key, { title: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                   />
                 </label>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Description
                   <textarea
                     value={String(block.description ?? '')}
@@ -796,11 +891,11 @@ export default function TeacherLessonEditor({
                       updateBlock(block._key, { description: event.target.value })
                     }
                     rows={2}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="cursor-pointer rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700">
+                  <label className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
                     Upload video
                     <input
                       type="file"
@@ -820,11 +915,11 @@ export default function TeacherLessonEditor({
                       setSelectingVideoFor(block._key);
                       void loadMuxAssets();
                     }}
-                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+                    className="rounded-lg border border-input px-4 py-2 text-sm font-medium hover:bg-muted"
                   >
                     Choose from video library
                   </button>
-                  <span className="text-sm text-gray-500">
+                  <span className="text-sm text-muted-foreground">
                     {(block.video as { asset?: { _ref?: string } } | null)?.asset?._ref
                       ? `Selected: ${(block.video as { asset?: { _ref?: string } }).asset?._ref}`
                       : 'No video selected'}
@@ -832,13 +927,13 @@ export default function TeacherLessonEditor({
                 </div>
                 {uploadingBlock === block._key && (
                   <div className="space-y-1">
-                    <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div
                         className="h-full bg-blue-600 transition-all"
                         style={{ width: `${uploadProgress}%` }}
                       />
                     </div>
-                    <p className="text-xs text-gray-600">{uploadProgress}% uploaded</p>
+                    <p className="text-xs text-muted-foreground">{uploadProgress}% uploaded</p>
                   </div>
                 )}
               </div>
@@ -846,25 +941,25 @@ export default function TeacherLessonEditor({
 
             {block._type === 'imageBlock' && (
               <div className="space-y-3">
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Alternative text
                   <input
                     value={String(block.alt ?? '')}
                     onChange={(event) => updateBlock(block._key, { alt: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                     placeholder="Describe the image for accessibility"
                   />
                 </label>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Caption
                   <input
                     value={String(block.caption ?? '')}
                     onChange={(event) => updateBlock(block._key, { caption: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50">
+                  <label className="cursor-pointer rounded-lg border border-input px-4 py-2 text-sm font-medium hover:bg-muted">
                     Upload image
                     <input
                       type="file"
@@ -900,22 +995,22 @@ export default function TeacherLessonEditor({
                   )}
                 </div>
                 {uploadingBlock === block._key && (
-                  <p className="text-xs text-gray-600">Uploading image...</p>
+                  <p className="text-xs text-muted-foreground">Uploading image...</p>
                 )}
               </div>
             )}
 
             {block._type === 'fileBlock' && (
               <div className="space-y-3">
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Display name
                   <input
                     value={String(block.title ?? '')}
                     onChange={(event) => updateBlock(block._key, { title: event.target.value })}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                   />
                 </label>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-foreground">
                   Description
                   <textarea
                     value={String(block.description ?? '')}
@@ -923,11 +1018,11 @@ export default function TeacherLessonEditor({
                       updateBlock(block._key, { description: event.target.value })
                     }
                     rows={2}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    className="mt-1 w-full rounded-lg border border-input px-3 py-2"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50">
+                  <label className="cursor-pointer rounded-lg border border-input px-4 py-2 text-sm font-medium hover:bg-muted">
                     Upload file
                     <input
                       type="file"
@@ -957,18 +1052,31 @@ export default function TeacherLessonEditor({
                   )}
                 </div>
                 {uploadingBlock === block._key && (
-                  <p className="text-xs text-gray-600">Uploading file...</p>
+                  <p className="text-xs text-muted-foreground">Uploading file...</p>
                 )}
               </div>
             )}
           </section>
         ))}
 
-        <div className="rounded-xl border-2 border-dashed border-gray-300 p-6 text-center">
+        <div
+          ref={addContentRef}
+          className="rounded-xl border-2 border-dashed border-border p-6 text-center"
+        >
           <button
             type="button"
-            onClick={() => setShowAddMenu((current) => !current)}
-            className="rounded-lg bg-gray-900 px-5 py-3 text-sm font-semibold text-white hover:bg-gray-700"
+            onClick={() => {
+              const opening = !showAddMenu;
+              setShowAddMenu(opening);
+              if (opening) {
+                requestAnimationFrame(() => {
+                  requestAnimationFrame(() => {
+                    addContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                  });
+                });
+              }
+            }}
+            className="rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             + Add additional content
           </button>
@@ -986,10 +1094,10 @@ export default function TeacherLessonEditor({
                   key={type}
                   type="button"
                   onClick={() => addBlock(type)}
-                  className="rounded-lg border border-gray-200 p-4 text-left hover:border-gray-400 hover:bg-gray-50"
+                  className="rounded-lg border border-border p-4 text-left hover:border-primary/50 hover:bg-muted"
                 >
                   <span className="block font-semibold">{label}</span>
-                  <span className="mt-1 block text-xs text-gray-500">{help}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{help}</span>
                 </button>
               ))}
             </div>
@@ -1004,7 +1112,7 @@ export default function TeacherLessonEditor({
           aria-labelledby="mux-picker-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+          <div className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-card p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 id="mux-picker-title" className="text-lg font-semibold">
                 Choose a video
@@ -1012,12 +1120,14 @@ export default function TeacherLessonEditor({
               <button
                 type="button"
                 onClick={() => setSelectingVideoFor(null)}
-                className="rounded-md px-3 py-1 hover:bg-gray-100"
+                className="rounded-md px-3 py-1 hover:bg-muted"
               >
                 Close
               </button>
             </div>
-            {muxLoading && <p className="text-sm text-gray-500">Loading video library...</p>}
+            {muxLoading && (
+              <p className="text-sm text-muted-foreground">Loading video library...</p>
+            )}
             {muxError && <p className="text-sm text-red-600">{muxError}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {muxAssets.map((asset) => (
@@ -1026,7 +1136,7 @@ export default function TeacherLessonEditor({
                   type="button"
                   disabled={asset.status !== 'ready' || !asset.playbackId}
                   onClick={() => selectMuxAsset(selectingVideoFor, asset.id)}
-                  className="flex gap-3 rounded-lg border p-3 text-left hover:bg-gray-50 disabled:opacity-40"
+                  className="flex gap-3 rounded-lg border p-3 text-left hover:bg-muted disabled:opacity-40"
                 >
                   {asset.thumbnailUrl ? (
                     <Image
@@ -1038,19 +1148,19 @@ export default function TeacherLessonEditor({
                       className="h-16 w-28 rounded object-cover"
                     />
                   ) : (
-                    <span className="h-16 w-28 rounded bg-gray-100" />
+                    <span className="h-16 w-28 rounded bg-muted" />
                   )}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">
                       {asset.title || asset.id}
                     </span>
-                    <span className="text-xs capitalize text-gray-500">{asset.status}</span>
+                    <span className="text-xs capitalize text-muted-foreground">{asset.status}</span>
                   </span>
                 </button>
               ))}
             </div>
             {!muxLoading && muxAssets.length === 0 && !muxError && (
-              <p className="text-sm text-gray-500">No videos found.</p>
+              <p className="text-sm text-muted-foreground">No videos found.</p>
             )}
           </div>
         </div>

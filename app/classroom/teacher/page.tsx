@@ -13,6 +13,7 @@ import {
   ArrowRight,
   BookOpen,
   Pencil,
+  EllipsisVertical,
 } from 'lucide-react';
 
 type TeacherCourse = {
@@ -53,21 +54,27 @@ function TeacherDashboard() {
         }
 
         const records = Array.isArray(data) ? data : data.courses;
+
         if (!Array.isArray(records)) {
           throw new Error('Unexpected teacher courses response format.');
         }
 
-        if (!cancelled) setCourses(records as TeacherCourse[]);
+        if (!cancelled) {
+          setCourses(records as TeacherCourse[]);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Something went wrong.');
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void loadCourses();
+
     return () => {
       cancelled = true;
     };
@@ -75,6 +82,7 @@ function TeacherDashboard() {
 
   async function handleCreateCourse(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     if (!title.trim()) {
       setFormError('Please enter a course title.');
       return;
@@ -87,8 +95,12 @@ function TeacherDashboard() {
       const response = await fetch('/api/teacher/courses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined }),
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || undefined,
+        }),
       });
+
       const data = await response.json();
 
       if (!response.ok) {
@@ -96,6 +108,7 @@ function TeacherDashboard() {
       }
 
       const course = data.course ?? data;
+
       if (!course?.id) {
         throw new Error('The course was created, but the response did not include its id.');
       }
@@ -146,7 +159,9 @@ function TeacherDashboard() {
             <GraduationCap className="h-5 w-5" />
             Teacher Workspace
           </div>
+
           <h1 className="text-3xl font-bold tracking-tight">Your courses</h1>
+
           <p className="max-w-2xl text-muted-foreground">
             Create courses, organize learning materials, and manage your classroom content.
           </p>
@@ -173,11 +188,13 @@ function TeacherDashboard() {
               Start with a title and description. You can organize modules and lessons next.
             </p>
           </div>
+
           <form onSubmit={handleCreateCourse} className="max-w-2xl space-y-4">
             <div className="space-y-2">
               <label htmlFor="teacher-course-title" className="text-sm font-medium">
                 Course title
               </label>
+
               <input
                 id="teacher-course-title"
                 value={title}
@@ -189,10 +206,12 @@ function TeacherDashboard() {
                 className="min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-violet-500"
               />
             </div>
+
             <div className="space-y-2">
               <label htmlFor="teacher-course-description" className="text-sm font-medium">
                 Description <span className="font-normal text-muted-foreground">(optional)</span>
               </label>
+
               <textarea
                 id="teacher-course-description"
                 value={description}
@@ -203,11 +222,13 @@ function TeacherDashboard() {
                 className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-violet-500"
               />
             </div>
+
             {formError && (
               <p role="alert" className="text-sm text-destructive">
                 {formError}
               </p>
             )}
+
             <div className="flex flex-wrap gap-3">
               <button
                 type="submit"
@@ -217,6 +238,7 @@ function TeacherDashboard() {
                 {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {isSaving ? 'Creating...' : 'Create course'}
               </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -234,6 +256,7 @@ function TeacherDashboard() {
           </form>
         </section>
       )}
+
       {deleteError && (
         <div
           role="alert"
@@ -250,9 +273,10 @@ function TeacherDashboard() {
             <p className="mt-1 text-sm text-muted-foreground">
               {loading
                 ? 'Loading courses...'
-                : `${courses.length} ${courses.length === 1 ? 'course' : 'courses'} available to manage`}
+                : `${courses.length} ${courses.length === 1 ? 'course' : 'courses'} available`}
             </p>
           </div>
+
           <BookOpenCheck className="h-6 w-6 text-muted-foreground" />
         </div>
 
@@ -265,6 +289,7 @@ function TeacherDashboard() {
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
+
             <button
               type="button"
               onClick={() => window.location.reload()}
@@ -276,17 +301,21 @@ function TeacherDashboard() {
         ) : courses.length === 0 ? (
           <div className="rounded-xl border border-dashed p-10 text-center">
             <BookOpen className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
+
             <h3 className="font-semibold">No courses yet</h3>
+
             <p className="mt-1 text-sm text-muted-foreground">
               Create your first course to start building your classroom.
             </p>
+
             {!isCreating && (
               <button
                 type="button"
                 onClick={() => setIsCreating(true)}
                 className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700"
               >
-                <Plus className="h-4 w-4" /> Create your first course
+                <Plus className="h-4 w-4" />
+                Create your first course
               </button>
             )}
           </div>
@@ -295,7 +324,29 @@ function TeacherDashboard() {
             {courses.map((course) => (
               <div
                 key={course.id}
-                className="group flex min-h-52 flex-col rounded-xl border border-border bg-card p-5 transition duration-200 hover:border-violet-500/40 hover:shadow-lg"
+                role="link"
+                tabIndex={0}
+                aria-label={`Open ${course.title}`}
+                onClick={(event) => {
+                  const target = event.target;
+                  if (
+                    target instanceof HTMLElement &&
+                    target.closest('a, button, summary, details')
+                  ) {
+                    return;
+                  }
+                  router.push(`/classroom/teacher/courses/${encodeURIComponent(course.slug)}/view`);
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    router.push(
+                      `/classroom/teacher/courses/${encodeURIComponent(course.slug)}/view`
+                    );
+                  }
+                }}
+                className="group flex min-h-52 cursor-pointer flex-col rounded-xl border border-border bg-card p-5 transition duration-200 hover:border-violet-500/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2"
               >
                 <div className="mb-5 flex items-start justify-between gap-3">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-300">
@@ -303,10 +354,6 @@ function TeacherDashboard() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300">
-                      <Pencil className="h-3 w-3" /> Manage
-                    </span>
-
                     <button
                       type="button"
                       onClick={() => void handleDeleteCourse(course)}
@@ -321,6 +368,26 @@ function TeacherDashboard() {
                         <Trash2 className="h-4 w-4" />
                       )}
                     </button>
+
+                    <details className="group/menu relative">
+                      <summary
+                        aria-label={`Course options for ${course.title}`}
+                        title="Course options"
+                        className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 [&::-webkit-details-marker]:hidden"
+                      >
+                        <EllipsisVertical className="h-5 w-5" />
+                      </summary>
+
+                      <div className="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-border bg-popover p-1 shadow-lg">
+                        <Link
+                          href={`/classroom/teacher/courses/${encodeURIComponent(course.slug)}`}
+                          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm transition hover:bg-muted"
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Edit course
+                        </Link>
+                      </div>
+                    </details>
                   </div>
                 </div>
 
@@ -334,12 +401,14 @@ function TeacherDashboard() {
 
                 <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
                   <Link
-                    href={`/classroom/teacher/courses/${course.slug}`}
+                    href={`/classroom/teacher/courses/${encodeURIComponent(course.slug)}/view`}
                     className="inline-flex items-center gap-2 font-medium transition hover:text-violet-600"
                   >
-                    Open course manager
+                    Open course
                     <ArrowRight className="h-4 w-4" />
                   </Link>
+
+                  <span className="text-muted-foreground/70">View classroom</span>
                 </div>
               </div>
             ))}
