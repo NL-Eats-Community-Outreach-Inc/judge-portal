@@ -647,8 +647,8 @@ function TeacherDashboard() {
                         className="text-sm leading-relaxed text-muted-foreground"
                       >
                         Do you wish to delete this course and everything inside it? This includes
-                        all modules, lessons, saved learner progress, and associated content. This
-                        action cannot be undone.
+                        all modules, lessons, comments, saved learner progress, and associated
+                        content. This action cannot be undone.
                       </p>
 
                       <div className="flex gap-2">

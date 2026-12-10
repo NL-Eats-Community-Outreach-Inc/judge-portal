@@ -24,6 +24,13 @@ vi.mock('@/lib/db', async () => {
   return { db: buildDbMock() };
 });
 
+vi.mock('@/lib/classroom/delete-unused-mux-assets', () => ({
+  deleteUnusedMuxAssetsForLessons: vi.fn().mockResolvedValue({
+    deletedMuxAssets: 0,
+    retainedSharedMuxAssets: 0,
+  }),
+}));
+
 const auth = authServer as unknown as AuthServerMock;
 const dbMock = db as unknown as DbMock;
 
