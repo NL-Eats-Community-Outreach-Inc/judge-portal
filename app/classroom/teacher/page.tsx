@@ -15,9 +15,13 @@ import {
   Pencil,
   EllipsisVertical,
 <<<<<<< HEAD
+<<<<<<< HEAD
   ClipboardList,
 =======
 >>>>>>> 77aa803 (fix(classroom): improve teacher classroom workflows)
+=======
+  ClipboardList,
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
 } from 'lucide-react';
 
 type TeacherCourse = {
@@ -461,6 +465,9 @@ function TeacherDashboard() {
       )}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
       {testCourseError && (
         <div
           role="alert"
@@ -470,8 +477,11 @@ function TeacherDashboard() {
         </div>
       )}
 
+<<<<<<< HEAD
 =======
 >>>>>>> 77aa803 (fix(classroom): improve teacher classroom workflows)
+=======
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
       {deleteError && (
         <div
           role="alert"
@@ -545,6 +555,7 @@ function TeacherDashboard() {
                 onClick={(event) => {
                   const target = event.target;
 <<<<<<< HEAD
+<<<<<<< HEAD
                   if (target instanceof Element && target.closest('a, button, summary, details')) {
 =======
                   if (
@@ -552,6 +563,9 @@ function TeacherDashboard() {
                     target.closest('a, button, summary, details')
                   ) {
 >>>>>>> 77aa803 (fix(classroom): improve teacher classroom workflows)
+=======
+                  if (target instanceof Element && target.closest('a, button, summary, details')) {
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
                     return;
                   }
                   router.push(`/classroom/teacher/courses/${encodeURIComponent(course.slug)}/view`);
@@ -566,10 +580,14 @@ function TeacherDashboard() {
                   }
                 }}
 <<<<<<< HEAD
+<<<<<<< HEAD
                 className="group relative flex min-h-52 cursor-pointer flex-col rounded-xl border border-border bg-card p-5 transition duration-200 hover:border-violet-500/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2"
 =======
                 className="group flex min-h-52 cursor-pointer flex-col rounded-xl border border-border bg-card p-5 transition duration-200 hover:border-violet-500/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2"
 >>>>>>> 77aa803 (fix(classroom): improve teacher classroom workflows)
+=======
+                className="group relative flex min-h-52 cursor-pointer flex-col rounded-xl border border-border bg-card p-5 transition duration-200 hover:border-violet-500/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2"
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
               >
                 <div className="mb-5 flex items-start justify-between gap-3">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-300">
@@ -593,16 +611,24 @@ function TeacherDashboard() {
                     </button>
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
                     <details
                       className="group/menu relative"
                       onClick={(event) => event.stopPropagation()}
                     >
+<<<<<<< HEAD
                       <summary
                         onClick={(event) => event.stopPropagation()}
 =======
                     <details className="group/menu relative">
                       <summary
 >>>>>>> 77aa803 (fix(classroom): improve teacher classroom workflows)
+=======
+                      <summary
+                        onClick={(event) => event.stopPropagation()}
+>>>>>>> 8a8b9aa (test(classroom): add full unit coverage for new apis)
                         aria-label={`Course options for ${course.title}`}
                         title="Course options"
                         className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 [&::-webkit-details-marker]:hidden"
