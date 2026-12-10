@@ -51,6 +51,21 @@ vi.mock('@/lib/mux/client', () => ({
   },
 }));
 
+const sanityMocks = vi.hoisted(() => ({
+  commit: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/sanity/write-client', () => ({
+  sanityWriteClient: {
+    transaction: () => ({
+      createIfNotExists: () => ({
+        patch: () => ({
+          commit: sanityMocks.commit,
+        }),
+      }),
+    }),
+  },
+}));
+
 interface MuxAssetsResponse {
   pagination: {
     nextCursor: string | null;

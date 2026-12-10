@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { asc, eq, inArray, ne } from 'drizzle-orm';
 import { authServer } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { courses, modules, lessons } from '@/lib/db/schema';
+import { courses, modules, lessons, courseComments, lessonComments } from '@/lib/db/schema';
 import { sanityWriteClient } from '@/lib/sanity/write-client';
 import { handleRouteError, sendApiError } from '@/lib/utils/api-errors';
 import { createSlug, createUniqueSlug } from '@/lib/utils/slug';
@@ -120,7 +120,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     const moduleIds = courseModules.map((module) => module.id);
     const courseLessons = moduleIds.length
       ? await db
-          .select({ sanityDocumentId: lessons.sanityDocumentId })
+          .select({ id: lessons.id, sanityDocumentId: lessons.sanityDocumentId })
           .from(lessons)
           .where(inArray(lessons.moduleId, moduleIds))
       : [];
@@ -136,7 +136,13 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
         'Some lesson content could not be deleted. The course records were retained.'
       );
     }
+
     await db.transaction(async (tx) => {
+      const lessonIds = courseLessons.map((lesson) => lesson.id);
+      if (lessonIds.length) {
+        await tx.delete(lessonComments).where(inArray(lessonComments.lessonId, lessonIds));
+      }
+      await tx.delete(courseComments).where(eq(courseComments.courseId, course.id));
       if (moduleIds.length) await tx.delete(lessons).where(inArray(lessons.moduleId, moduleIds));
       await tx.delete(modules).where(eq(modules.courseId, course.id));
       await tx.delete(courses).where(eq(courses.id, course.id));

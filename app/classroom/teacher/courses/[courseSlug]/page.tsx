@@ -263,7 +263,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
 
   async function handleDeleteLesson(lesson: Lesson) {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${lesson.title}"?\n\nThis will also delete the lesson's saved learner progress. This action cannot be undone.`
+      `Are you sure you want to permanently delete "${lesson.title}"?\n\nThis will also permanently delete its comments, saved learner progress, and any Mux video assets that are not used by another lesson. This action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -307,7 +307,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
 
   async function handleDeleteModule(module: Module) {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${module.title}"?\n\nThis will also permanently delete all ${sortedLessons.filter((lesson) => lesson.moduleId === module.id).length} lessons in this module and their saved learner progress. This action cannot be undone.`
+      `Are you sure you want to permanently delete "${module.title}"?\n\nThis will also permanently delete all ${sortedLessons.filter((lesson) => lesson.moduleId === module.id).length} lessons, their comments, saved learner progress, and Mux video assets not used elsewhere. This action cannot be undone.`
     );
 
     if (!confirmed) return;

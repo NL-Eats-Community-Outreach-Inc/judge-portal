@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, ne } from 'drizzle-orm';
 import { authServer } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { courses, lessons, modules } from '@/lib/db/schema';
+import { courses, lessons, modules, lessonComments } from '@/lib/db/schema';
 import { sanityServerClient } from '@/lib/sanity/server-client';
 import { sanityWriteClient } from '@/lib/sanity/write-client';
 import { handleRouteError, sendApiError } from '@/lib/utils/api-errors';
@@ -161,8 +161,15 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
       '*[_id == $documentId][0]._id',
       { documentId: lesson.sanityDocumentId }
     );
-    if (sanityDocument) await sanityWriteClient.delete(lesson.sanityDocumentId);
-    await db.delete(lessons).where(eq(lessons.id, lesson.id));
+    if (sanityDocument) {
+      await sanityWriteClient.delete(lesson.sanityDocumentId);
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(lessonComments).where(eq(lessonComments.lessonId, lesson.id));
+      await tx.delete(lessons).where(eq(lessons.id, lesson.id));
+    });
+
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleRouteError(error, 'DELETE /api/teacher/lessons/[lessonSlug]');

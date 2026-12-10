@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { authServer } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { courses, modules, lessons } from '@/lib/db/schema';
+import { courses, modules, lessons, lessonComments } from '@/lib/db/schema';
 import { sanityWriteClient } from '@/lib/sanity/write-client';
 import { handleRouteError, sendApiError } from '@/lib/utils/api-errors';
 import { createSlug, createUniqueSlug } from '@/lib/utils/slug';
@@ -120,21 +120,38 @@ export async function DELETE(request: Request, { params }: RouteContext) {
       .select()
       .from(lessons)
       .where(eq(lessons.moduleId, moduleData.id));
+    const sanityDocumentIds = moduleLessons
+      .map((lesson) => lesson.sanityDocumentId)
+      .filter((id): id is string => Boolean(id));
+
     const cleanup = await Promise.allSettled(
-      moduleLessons
-        .filter((lesson) => lesson.sanityDocumentId)
-        .map((lesson) => sanityWriteClient.delete(lesson.sanityDocumentId!))
+      sanityDocumentIds.map((documentId) => sanityWriteClient.delete(documentId))
     );
     if (cleanup.some((result) => result.status === 'rejected')) {
+      console.error(
+        'Failed to delete one or more Sanity lesson documents for module:',
+        moduleData.id
+      );
       return sendApiError(
         500,
         'SANITY_CLEANUP_FAILED',
-        'Lesson content could not be deleted. The module was retained.'
+        'Lesson content could not be fully deleted. The module was retained.'
       );
     }
-    await db.delete(lessons).where(eq(lessons.moduleId, moduleData.id));
-    await db.delete(modules).where(eq(modules.id, moduleData.id));
-    return NextResponse.json({ success: true, deletedLessons: moduleLessons.length });
+
+    await db.transaction(async (tx) => {
+      const lessonIds = moduleLessons.map((lesson) => lesson.id);
+      if (lessonIds.length) {
+        await tx.delete(lessonComments).where(inArray(lessonComments.lessonId, lessonIds));
+      }
+      await tx.delete(lessons).where(eq(lessons.moduleId, moduleData.id));
+      await tx.delete(modules).where(eq(modules.id, moduleData.id));
+    });
+
+    return NextResponse.json({
+      success: true,
+      deletedLessons: moduleLessons.length,
+    });
   } catch (error) {
     return handleRouteError(error, 'Error deleting teacher module');
   }

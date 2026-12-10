@@ -662,17 +662,23 @@ export default function TeacherLessonEditor({
         const data = await response.json();
         if (!response.ok)
           throw new Error(data.error || 'Could not retrieve the uploaded Mux video.');
-        if (typeof data.assetId === 'string' && data.assetId) {
+        if (
+          typeof data.assetId === 'string' &&
+          data.assetId &&
+          typeof data.playbackId === 'string' &&
+          data.playbackId
+        ) {
           assetId = data.assetId;
           break;
         }
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
       }
 
-      if (!assetId)
+      if (!assetId) {
         throw new Error(
-          'Mux has not created the video asset yet. Wait a moment, then choose it from the video library.'
+          'Mux has not finished processing the video or assigned a playback ID within 2 minutes. Check the video library and try again.'
         );
+      }
       selectMuxAsset(blockKey, assetId);
       setUploadMessage('Video uploaded and attached. Mux may still be processing it.');
       setUploadProgress(100);
