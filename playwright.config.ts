@@ -25,27 +25,18 @@ export default defineConfig({
   },
 
   projects: [
-<<<<<<< HEAD
-=======
-    // Existing non-classroom tests.
->>>>>>> d2f6eb2 (test(classroom): add individual learner and teacher testing system)
     {
       name: 'chromium',
       testIgnore: /classroom\//,
       use: { ...devices['Desktop Chrome'] },
     },
 
-<<<<<<< HEAD
     // Teacher lifecycle
-=======
-    // TEACHER: UI setup -> teacher tests -> cleanup.
->>>>>>> d2f6eb2 (test(classroom): add individual learner and teacher testing system)
     {
       name: 'classroom-teacher-setup',
       testMatch: /classroom\/teacher\/setup\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
-<<<<<<< HEAD
     {
       name: 'classroom-teacher',
       testMatch: /classroom\/teacher\/(?!setup|delete-and-verify).*\.spec\.ts/,
@@ -54,8 +45,6 @@ export default defineConfig({
     },
 
     // Learner lifecycle
-=======
->>>>>>> d2f6eb2 (test(classroom): add individual learner and teacher testing system)
     {
       name: 'classroom-learner-setup',
       testMatch: /classroom\/learner\/setup\/seed-course\.setup\.ts/,
