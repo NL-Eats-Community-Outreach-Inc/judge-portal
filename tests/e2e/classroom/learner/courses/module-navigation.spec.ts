@@ -1,24 +1,5 @@
 import { test, expect, contextFor } from '../../../support/fixtures';
-
-type Course = {
-  course: {
-    id: string;
-    title: string;
-    slug: string;
-  };
-  modules: {
-    id: string;
-    title: string;
-    slug: string;
-  }[];
-  lessons: {
-    id: string;
-    title: string;
-    slug: string;
-    moduleId: string;
-    sanityDocumentId: string | null;
-  }[];
-};
+import { getSeededLearnerCourse } from '../../support/learner-course-seed';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -29,17 +10,11 @@ test.describe('Learner module navigation', () => {
     browser,
     learnerApi,
   }) => {
-    const response = await learnerApi.get('/api/learner/catalog');
-
-    expect(response.ok()).toBeTruthy();
-
-    const courses = (await response.json()) as Course[];
-
-    const course = courses.find((item) => item.modules.length > 0);
-
-    expect(course, 'At least one course with modules should exist').toBeDefined();
-
-    const selectedCourse = course!;
+    const { course: selectedCourse } = await getSeededLearnerCourse(learnerApi);
+    expect(
+      selectedCourse.modules.length,
+      'The seeded course should contain a module'
+    ).toBeGreaterThan(0);
 
     const context = await contextFor(browser, 'learner');
 

@@ -5,26 +5,20 @@ import {
   type Browser,
   type BrowserContextOptions,
 } from '@playwright/test';
-
 import { ACCOUNTS, storageStatePath, type RoleKey } from './accounts';
 
-/**
- * `test` with one API context per role, authenticated from the storage state
- * `global-setup.ts` saved. Specs use them to build their `QA-` fixtures and to
- * call the API the way the runbook's console checks do.
- */
 type RoleApis = { [K in RoleKey as `${K}Api`]: APIRequestContext };
 
 export const test = base.extend<RoleApis>({
-  adminApi: async ({}, use) => use(await apiFor('admin')),
-  judge1Api: async ({}, use) => use(await apiFor('judge1')),
-  judge2Api: async ({}, use) => use(await apiFor('judge2')),
-  judge3Api: async ({}, use) => use(await apiFor('judge3')),
-  learnerApi: async ({}, use) => use(await apiFor('learner')),
-  teacherApi: async ({}, use) => use(await apiFor('teacher')),
-  participantAApi: async ({}, use) => use(await apiFor('participantA')),
-  participantBApi: async ({}, use) => use(await apiFor('participantB')),
-  superAdminApi: async ({}, use) => use(await apiFor('superAdmin')),
+  adminApi: async ({}, use) => useApi('admin', use),
+  judge1Api: async ({}, use) => useApi('judge1', use),
+  judge2Api: async ({}, use) => useApi('judge2', use),
+  judge3Api: async ({}, use) => useApi('judge3', use),
+  learnerApi: async ({}, use) => useApi('learner', use),
+  teacherApi: async ({}, use) => useApi('teacher', use),
+  participantAApi: async ({}, use) => useApi('participantA', use),
+  participantBApi: async ({}, use) => useApi('participantB', use),
+  superAdminApi: async ({}, use) => useApi('superAdmin', use),
 });
 
 export { expect } from '@playwright/test';
@@ -36,32 +30,31 @@ export async function apiFor(key: RoleKey): Promise<APIRequestContext> {
   });
 }
 
-/**
- * Creates an authenticated browser context.
- * Optional settings allow viewport and device emulation.
- */
+async function useApi(key: RoleKey, use: (api: APIRequestContext) => Promise<void>) {
+  const api = await apiFor(key);
+  try {
+    await use(api);
+  } finally {
+    await api.dispose();
+  }
+}
+
 export async function contextFor(
   browser: Browser,
   key: RoleKey,
   options: BrowserContextOptions = {}
 ) {
   return browser.newContext({
+    baseURL: process.env.BASE_URL ?? 'http://localhost:3000',
     storageState: storageStatePath(key),
     ...options,
   });
 }
 
-/**
- * Creates an authenticated mobile browser context.
- * Uses Chromium mobile emulation.
- */
 export async function mobileContextFor(browser: Browser, key: RoleKey = 'learner') {
   return contextFor(browser, key, {
-    viewport: {
-      width: 393,
-      height: 852,
-    },
-    deviceScaleFactor: 2,
+    viewport: { width: 393, height: 852 },
+    deviceScaleFactor: 1,
     isMobile: true,
     hasTouch: true,
   });

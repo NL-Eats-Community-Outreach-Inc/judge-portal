@@ -1,20 +1,5 @@
 import { test, expect, contextFor } from '../../../support/fixtures';
-
-type Course = {
-  course: {
-    id: string;
-    title: string;
-    slug: string;
-  };
-  modules: { id: string; title: string; slug: string }[];
-  lessons: {
-    id: string;
-    title: string;
-    slug: string;
-    moduleId: string;
-    sanityDocumentId: string | null;
-  }[];
-};
+import { getSeededLearnerCourse } from '../../support/learner-course-seed';
 
 type Progress = {
   lessonId: string;
@@ -23,24 +8,17 @@ type Progress = {
 
 test.describe('Learner course progress', () => {
   test('course progress reflects completed lessons', async ({ browser, learnerApi }) => {
-    const [catalogResponse, progressResponse] = await Promise.all([
-      learnerApi.get('/api/learner/catalog'),
+    const [{ course }, progressResponse] = await Promise.all([
+      getSeededLearnerCourse(learnerApi),
       learnerApi.get('/api/learner/progress'),
     ]);
 
-    expect(catalogResponse.ok()).toBeTruthy();
     expect(progressResponse.ok()).toBeTruthy();
-
-    const courses = (await catalogResponse.json()) as Course[];
     const progressResult = await progressResponse.json();
 
     const progress: Progress[] = Array.isArray(progressResult)
       ? progressResult
       : (progressResult.data ?? []);
-
-    expect(courses.length).toBeGreaterThan(0);
-
-    const course = courses[0];
 
     const completedIds = new Set(
       progress.filter((record) => record.completed).map((record) => record.lessonId)

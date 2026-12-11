@@ -19,7 +19,7 @@ export type ClassroomLifecycleState = {
   fileContent?: string;
 };
 
-const statePath = path.join(process.cwd(), 'test-results', 'classroom-lifecycle.json');
+const statePath = path.join(process.cwd(), 'test-results', 'classroom-teacher-lifecycle.json');
 
 export function writeLifecycleState(state: ClassroomLifecycleState) {
   mkdirSync(path.dirname(statePath), { recursive: true });
