@@ -6,6 +6,7 @@ dotenv.config({ path: ['.env.local', '.env'] });
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
@@ -24,42 +25,35 @@ export default defineConfig({
   },
 
   projects: [
-    // Existing non-classroom tests.
     {
       name: 'chromium',
       testIgnore: /classroom\//,
       use: { ...devices['Desktop Chrome'] },
     },
 
-    // TEACHER: UI setup -> teacher tests -> cleanup.
+    // Teacher lifecycle
     {
       name: 'classroom-teacher-setup',
       testMatch: /classroom\/teacher\/setup\.spec\.ts/,
-      teardown: 'classroom-teacher-cleanup',
       use: { ...devices['Desktop Chrome'] },
     },
     {
-      name: 'classroom-teacher-cleanup',
-      testMatch: /classroom\/teacher\/delete-and-verify\.spec\.ts/,
+      name: 'classroom-teacher',
+      testMatch: /classroom\/teacher\/(?!setup|delete-and-verify).*\.spec\.ts/,
+      dependencies: ['classroom-teacher-setup'],
       use: { ...devices['Desktop Chrome'] },
     },
 
-    // LEARNER: backend setup -> learner tests -> cleanup.
+    // Learner lifecycle
     {
       name: 'classroom-learner-setup',
       testMatch: /classroom\/learner\/setup\/seed-course\.setup\.ts/,
-      teardown: 'classroom-learner-cleanup',
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'classroom-learner',
-      testMatch: /classroom\/(learner|navigation)\/.*\.spec\.ts/,
+      testMatch: /classroom\/learner\/(?!setup\/).*\.spec\.ts/,
       dependencies: ['classroom-learner-setup'],
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      name: 'classroom-learner-cleanup',
-      testMatch: /classroom\/learner\/setup\/cleanup\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
   ],
