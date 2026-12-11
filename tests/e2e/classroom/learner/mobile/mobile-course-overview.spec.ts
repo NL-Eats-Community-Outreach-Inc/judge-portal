@@ -1,41 +1,16 @@
 import { test, expect, mobileContextFor } from '../../../support/fixtures';
 
-import type { APIResponse } from '@playwright/test';
-
-type CatalogCourse = {
-  course: {
-    title: string;
-    slug: string;
-  };
-  modules: {
-    id: string;
-    title: string;
-    slug: string;
-  }[];
-};
-
-async function findCourseWithModules(api: {
-  get: (url: string) => Promise<APIResponse>;
-}): Promise<CatalogCourse | null> {
-  const response = await api.get('/api/learner/catalog');
-  expect(response.ok()).toBeTruthy();
-
-  const courses = (await response.json()) as CatalogCourse[];
-
-  return courses.find((course) => course.modules?.length > 0) ?? null;
-}
+import { getSeededLearnerCourse } from '../../support/learner-course-seed';
 
 test.describe('Mobile course overview', () => {
   test('displays course information and content on mobile', async ({ browser, learnerApi }) => {
-    const selectedCourse = await findCourseWithModules(learnerApi);
-
-    test.skip(!selectedCourse, 'No course with modules is available');
+    const { course: selectedCourse } = await getSeededLearnerCourse(learnerApi);
 
     const context = await mobileContextFor(browser);
     const page = await context.newPage();
 
     try {
-      await page.goto(`/classroom/learner/courses/${selectedCourse!.course.slug}`);
+      await page.goto(`/classroom/learner/courses/${selectedCourse.course.slug}`);
 
       await expect(page.getByText('COURSE OVERVIEW')).toBeVisible();
 
@@ -71,17 +46,15 @@ test.describe('Mobile course overview', () => {
   });
 
   test('can expand and collapse course modules on mobile', async ({ browser, learnerApi }) => {
-    const selectedCourse = await findCourseWithModules(learnerApi);
+    const { course: selectedCourse } = await getSeededLearnerCourse(learnerApi);
 
-    test.skip(!selectedCourse, 'No course with modules is available');
-
-    const firstModule = selectedCourse!.modules[0];
+    const firstModule = selectedCourse.modules[0];
 
     const context = await mobileContextFor(browser);
     const page = await context.newPage();
 
     try {
-      await page.goto(`/classroom/learner/courses/${selectedCourse!.course.slug}`);
+      await page.goto(`/classroom/learner/courses/${selectedCourse.course.slug}`);
 
       await expect(page.getByRole('heading', { name: 'Course content' })).toBeVisible();
 

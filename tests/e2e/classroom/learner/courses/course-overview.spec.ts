@@ -1,36 +1,12 @@
 import { test, expect, contextFor } from '../../../support/fixtures';
-
-type Course = {
-  course: {
-    id: string;
-    title: string;
-    slug: string;
-    description: string | null;
-  };
-  modules: { id: string; title: string; slug: string }[];
-  lessons: {
-    id: string;
-    title: string;
-    slug: string;
-    moduleId: string;
-    sanityDocumentId: string | null;
-  }[];
-};
+import { getSeededLearnerCourse } from '../../support/learner-course-seed';
 
 test.describe('Learner course overview', () => {
   test('course overview displays its information and content statistics', async ({
     browser,
     learnerApi,
   }) => {
-    const response = await learnerApi.get('/api/learner/catalog');
-
-    expect(response.ok(), 'Course catalogue should load').toBeTruthy();
-
-    const courses = (await response.json()) as Course[];
-
-    expect(courses.length, 'At least one course should exist').toBeGreaterThan(0);
-
-    const course = courses[0];
+    const { course } = await getSeededLearnerCourse(learnerApi);
     const context = await contextFor(browser, 'learner');
 
     try {
