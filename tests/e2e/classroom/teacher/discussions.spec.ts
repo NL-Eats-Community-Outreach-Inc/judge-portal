@@ -5,9 +5,7 @@ async function postAndDeleteTeacherComment(
   page: import('@playwright/test').Page,
   commentText: string
 ) {
-  const composer = page.getByPlaceholder(
-    'Share a question, thought, or helpful resource...'
-  );
+  const composer = page.getByPlaceholder('Share a question, thought, or helpful resource...');
 
   await composer.fill(commentText);
   await page.getByRole('button', { name: 'Post comment' }).click();
@@ -33,16 +31,10 @@ test('teacher can post and delete a course discussion comment', async ({ browser
 
   try {
     const page = await context.newPage();
-    await page.goto(
-      `/classroom/teacher/courses/${encodeURIComponent(state.courseSlug)}/view`
-    );
+    await page.goto(`/classroom/teacher/courses/${encodeURIComponent(state.courseSlug)}/view`);
 
-    await expect(
-      page.getByRole('heading', { name: state.courseTitle, exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Discussion', exact: true })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: state.courseTitle, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Discussion', exact: true })).toBeVisible();
 
     await postAndDeleteTeacherComment(
       page,
@@ -70,12 +62,8 @@ test('teacher can post and delete a lesson discussion comment', async ({ browser
         `/lessons/${encodeURIComponent(state.lessonSlug)}`
     );
 
-    await expect(
-      page.getByRole('heading', { name: state.lessonTitle, exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Discussion', exact: true })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: state.lessonTitle, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Discussion', exact: true })).toBeVisible();
 
     await postAndDeleteTeacherComment(
       page,

@@ -318,6 +318,71 @@ export const users = pgTable(
   })
 );
 
+// Course badge definitions
+export const courseBadges = pgTable(
+  'course_badges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    courseSlug: text('course_slug')
+      .references(() => courses.slug, { onDelete: 'cascade' })
+      .notNull()
+      .unique(),
+
+    name: text('name').notNull(),
+    description: text('description'),
+    imagePath: text('image_path'),
+
+    displayOrder: integer('display_order').notNull().default(0),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+  },
+  (table) => ({
+    displayOrderIdx: index('idx_course_badges_display_order').on(table.displayOrder),
+  })
+);
+
+// Learner earned badges
+export const learnerBadges = pgTable(
+  'learner_badges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    badgeId: uuid('badge_id')
+      .references(() => courseBadges.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    earnedAt: timestamp('earned_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+  },
+  (table) => ({
+    uniqueLearnerBadge: unique().on(table.userId, table.badgeId),
+    userIdx: index('idx_learner_badges_user').on(table.userId),
+    badgeIdx: index('idx_learner_badges_badge').on(table.badgeId),
+  })
+);
+
 export const userProfiles = pgTable('user_profiles', {
   userId: uuid('user_id')
     .primaryKey()
@@ -716,3 +781,9 @@ export type NewCourseComment = typeof courseComments.$inferInsert;
 
 export type LessonComment = typeof lessonComments.$inferSelect;
 export type NewLessonComment = typeof lessonComments.$inferInsert;
+
+export type CourseBadge = typeof courseBadges.$inferSelect;
+export type NewCourseBadge = typeof courseBadges.$inferInsert;
+
+export type LearnerBadge = typeof learnerBadges.$inferSelect;
+export type NewLearnerBadge = typeof learnerBadges.$inferInsert;
