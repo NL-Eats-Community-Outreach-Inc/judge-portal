@@ -100,12 +100,14 @@ async function findLessonByFormat(api: APIRequestContext, format: Format) {
 
 async function verifyCompletionState(page: Page) {
   const completionHeading = page.getByRole('heading', {
-    name: /^(Finished this lesson\\?|Lesson completed!)$/,
+    name: /^(Finished this lesson\?|Lesson completed!)$/,
   });
+
   await expect(completionHeading).toBeVisible();
 
   const completeButton = page.getByRole('button', { name: 'Complete Lesson' });
   const completedButton = page.getByRole('button', { name: 'Completed' });
+
   await expect(completeButton.or(completedButton)).toBeVisible();
 
   if (await completedButton.isVisible()) {
