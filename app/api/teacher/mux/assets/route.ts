@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { authServer } from '@/lib/auth';
 import { mux } from '@/lib/mux/client';
+import { sanityWriteClient } from '@/lib/sanity/write-client';
 import { handleRouteError, sendApiError } from '@/lib/utils/api-errors';
 
 // GET /api/teacher/mux/assets?limit=25&cursor=<cursor>
@@ -35,6 +36,32 @@ export async function GET(request: NextRequest) {
         const playback =
           asset.playback_ids?.find((item) => item.policy === 'public') ??
           asset.playback_ids?.find((item) => item.policy === 'signed');
+
+        // Ensure every selectable Mux asset has a corresponding Sanity document.
+        if (asset.status === 'ready' && playback) {
+          const documentId = `mux-video-${asset.id}`;
+
+          await sanityWriteClient
+            .transaction()
+            .createIfNotExists({
+              _id: documentId,
+              _type: 'mux.videoAsset',
+            })
+            .patch(documentId, (patch) =>
+              patch
+                .set({
+                  assetId: asset.id,
+                  playbackId: playback.id,
+                  status: asset.status,
+                  data: asset,
+                })
+                .setIfMissing({
+                  filename: asset.meta?.title ?? asset.meta?.external_id ?? asset.id,
+                  thumbTime: 5,
+                })
+            )
+            .commit();
+        }
 
         let thumbnailUrl: string | null = null;
 

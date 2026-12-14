@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { use, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { use, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -80,6 +80,8 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
   const [managementSuccess, setManagementSuccess] = useState<string | null>(null);
   const [deletingLessonId, setDeletingLessonId] = useState<string | null>(null);
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null);
+  const moduleRefs = useRef<Record<string, HTMLElement | null>>({});
+  const pendingModuleScrollId = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +141,19 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
     [courseData]
   );
 
+  useEffect(() => {
+    const moduleId = pendingModuleScrollId.current;
+    if (!moduleId) return;
+
+    const moduleElement = moduleRefs.current[moduleId];
+    if (!moduleElement) return;
+
+    pendingModuleScrollId.current = null;
+    requestAnimationFrame(() => {
+      moduleElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }, [sortedModules]);
+
   const sortedLessons = useMemo(
     () =>
       [...(courseData?.lessons ?? [])].sort(
@@ -194,10 +209,11 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
       }
 
       const createdModule = result.module ?? result.data ?? result;
-      await refreshCourse();
       if (typeof createdModule.id === 'string') {
+        pendingModuleScrollId.current = createdModule.id;
         setOpenModules((current) => ({ ...current, [createdModule.id]: true }));
       }
+      await refreshCourse();
       setModuleTitle('');
       setModuleDescription('');
       setShowModuleForm(false);
@@ -247,7 +263,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
 
   async function handleDeleteLesson(lesson: Lesson) {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${lesson.title}"?\n\nThis will also delete the lesson's saved learner progress. This action cannot be undone.`
+      `Are you sure you want to permanently delete "${lesson.title}"?\n\nThis will also permanently delete its saved learner progress, and any Mux video assets that are not used by another lesson. This action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -291,7 +307,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
 
   async function handleDeleteModule(module: Module) {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${module.title}"?\n\nThis will also permanently delete all ${sortedLessons.filter((lesson) => lesson.moduleId === module.id).length} lessons in this module and their saved learner progress. This action cannot be undone.`
+      `Are you sure you want to permanently delete "${module.title}"?\n\nThis will also permanently delete all ${sortedLessons.filter((lesson) => lesson.moduleId === module.id).length} lessons, their saved learner progress, and Mux video assets not used elsewhere. This action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -550,6 +566,9 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
               return (
                 <section
                   key={module.id}
+                  ref={(element) => {
+                    moduleRefs.current[module.id] = element;
+                  }}
                   className="overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary/30"
                 >
                   {/* Module accordion header */}
@@ -735,7 +754,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseSlug: s
                               >
                                 {lesson.sanityDocumentId ? (
                                   <Link
-                                    href={`/classroom/teacher/courses/${courseData.course.slug}/module/${module.slug}/lessons/${lesson.slug}`}
+                                    href={`/classroom/teacher/courses/${courseData.course.slug}/module/${module.slug}/lessons/${lesson.slug}/edit`}
                                     className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 py-1 transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                                   >
                                     {lessonContent}

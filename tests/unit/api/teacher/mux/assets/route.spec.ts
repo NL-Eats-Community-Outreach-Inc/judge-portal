@@ -23,6 +23,27 @@ vi.mock('@/lib/db', async () => {
   return { db: buildDbMock() };
 });
 
+const sanityMocks = vi.hoisted(() => {
+  const transaction = {
+    createIfNotExists: vi.fn().mockReturnThis(),
+    patch: vi.fn().mockReturnThis(),
+    commit: vi.fn().mockResolvedValue(undefined),
+  };
+
+  return {
+    transaction: vi.fn(() => transaction),
+    createIfNotExists: transaction.createIfNotExists,
+    patch: transaction.patch,
+    commit: transaction.commit,
+  };
+});
+
+vi.mock('@/lib/sanity/write-client', () => ({
+  sanityWriteClient: {
+    transaction: sanityMocks.transaction,
+  },
+}));
+
 const auth = authServer as unknown as AuthServerMock;
 const dbMock = db as unknown as DbMock;
 
