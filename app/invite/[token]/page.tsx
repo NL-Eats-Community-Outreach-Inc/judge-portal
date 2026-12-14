@@ -24,7 +24,8 @@ import { apiFetch, ApiError, messageOf } from '@/lib/api/client';
 
 interface InvitationInfo {
   email: string;
-  role: string;
+  roles?: string[];
+  role?: string; // Legacy compatibility
   customMessage?: string;
   organizationName?: string | null;
 }
@@ -62,6 +63,13 @@ const ROLE_CONFIG: Record<
     description: "You've been invited to access learning courses and lessons.",
     afterReg:
       'You can access your courses and track your lesson progress once your account is created.',
+    icon: GraduationCap,
+  },
+  teacher: {
+    title: "You've Been Invited as a Teacher!",
+    label: 'Teacher Account',
+    description: "You've been invited to access and edit courses and lessons.",
+    afterReg: 'You can edit your courses once your account is created.',
     icon: GraduationCap,
   },
 };
@@ -222,7 +230,7 @@ export default function InviteLandingPage() {
     );
   }
 
-  const role = invitationInfo?.role || 'judge';
+  const role = invitationInfo?.roles?.[0] || invitationInfo?.role || 'judge';
   const config = ROLE_CONFIG[role] || ROLE_CONFIG.judge;
   const RoleIcon = config.icon;
 

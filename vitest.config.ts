@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitest/config';
+import { loadEnvConfig } from '@next/env';
 import path from 'path';
+
+loadEnvConfig(process.cwd());
 
 export default defineConfig({
   test: {
@@ -17,7 +20,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
-      'server-only': path.resolve(__dirname, 'tests/unit/test-utils/empty.ts')
+      'server-only': path.resolve(__dirname, 'tests/unit/test-utils/empty.ts'),
     },
   },
 });

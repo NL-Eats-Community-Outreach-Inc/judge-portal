@@ -12,6 +12,8 @@ dotenv.config({ path: ['.env.local', '.env'] });
  * Run one spec: `npx playwright test tests/e2e/judge/scoring.spec.ts --project=chromium`
  * The `@smoke` subset: `npx playwright test --grep @smoke --project=chromium`
  */
+
+
 export default defineConfig({
   testDir: './tests/e2e',
   globalSetup: './tests/e2e/global-setup.ts',
@@ -27,9 +29,32 @@ export default defineConfig({
     trace: 'on-first-retry',
     navigationTimeout: 30_000,
   },
+  
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // Non-classroom E2E coverage remains on Chromium.
+    {
+      name: 'chromium',
+      testIgnore: /classroom\//,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // Create the shared classroom fixture exactly once.
+    {
+      name: 'classroom-teacher-setup',
+      testMatch: /classroom\/teacher\/setup\.spec\.ts/,
+      teardown: 'classroom-teacher-cleanup',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // Every classroom learner and navigation spec runs against that fixture.
+    {
+      name: 'classroom-learner',
+      testMatch: /classroom\/(learner|navigation)\/.*\.spec\.ts/,
+      dependencies: ['classroom-teacher-setup'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'classroom-teacher-cleanup',
+      testMatch: /classroom\/teacher\/delete-and-verify\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });

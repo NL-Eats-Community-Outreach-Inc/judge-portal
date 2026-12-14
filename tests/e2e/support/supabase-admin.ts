@@ -29,7 +29,7 @@ const headers = {
   'Content-Type': 'application/json',
 };
 
-type Role = 'admin' | 'judge' | 'participant' | 'super_admin' | 'learner';
+type Role = 'admin' | 'judge' | 'participant' | 'super_admin' | 'learner' | 'teacher';
 
 export async function rest<T = unknown>(
   path: string,
