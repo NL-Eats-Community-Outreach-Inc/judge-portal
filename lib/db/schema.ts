@@ -14,6 +14,7 @@ import {
   boolean,
   varchar,
   date,
+  time,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -668,6 +669,244 @@ export const submissionAiScores = pgTable(
     ),
   })
 );
+
+export const cohorts = pgTable(
+  'cohorts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    name: text('name').notNull().unique(),
+    description: text('description'),
+
+    // 0 = Sunday, 6 = Saturday
+    dayOfWeek: integer('day_of_week').notNull(),
+    startTime: time('start_time').notNull(),
+    timezone: text('timezone').notNull().default('America/St_Johns'),
+
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date').notNull(),
+
+    status: text('status').notNull().default('draft'),
+
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+  },
+  (table) => ({
+    statusIdx: index('idx_cohorts_status').on(table.status),
+    datesIdx: index('idx_cohorts_dates').on(table.startDate, table.endDate),
+
+    dayOfWeekCheck: check('cohorts_day_of_week_check', sql`${table.dayOfWeek} BETWEEN 0 AND 6`),
+
+    statusCheck: check(
+      'cohorts_status_check',
+      sql`${table.status} IN ('draft', 'active', 'completed', 'archived')`
+    ),
+
+    dateCheck: check('cohorts_date_check', sql`${table.endDate} >= ${table.startDate}`),
+  })
+);
+
+export const cohortMemberships = pgTable(
+  'cohort_memberships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    cohortId: uuid('cohort_id')
+      .references(() => cohorts.id, { onDelete: 'restrict' })
+      .notNull(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    status: text('status').notNull().default('active'),
+
+    assignmentSource: text('assignment_source').notNull().default('admin'),
+
+    assignedBy: uuid('assigned_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    joinedAt: timestamp('joined_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    endedAt: timestamp('ended_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+  },
+  (table) => ({
+    cohortIdx: index('idx_cohort_memberships_cohort').on(table.cohortId),
+    userIdx: index('idx_cohort_memberships_user').on(table.userId),
+    statusIdx: index('idx_cohort_memberships_status').on(table.status),
+
+    // A learner can only have one active cohort membership.
+    oneActiveMembership: uniqueIndex('idx_cohort_memberships_one_active')
+      .on(table.userId)
+      .where(sql`${table.status} = 'active'`),
+
+    statusCheck: check(
+      'cohort_memberships_status_check',
+      sql`${table.status} IN ('active', 'completed', 'withdrawn', 'transferred')`
+    ),
+
+    sourceCheck: check(
+      'cohort_memberships_source_check',
+      sql`${table.assignmentSource} IN ('application', 'admin', 'transfer', 'import')`
+    ),
+
+    dateCheck: check(
+      'cohort_memberships_date_check',
+      sql`${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.joinedAt}`
+    ),
+  })
+);
+
+export const cohortTeachers = pgTable(
+  'cohort_teachers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    cohortId: uuid('cohort_id')
+      .references(() => cohorts.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    teacherId: uuid('teacher_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    assignedBy: uuid('assigned_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+  },
+  (table) => ({
+    uniqueAssignment: unique().on(table.cohortId, table.teacherId),
+
+    cohortIdx: index('idx_cohort_teachers_cohort').on(table.cohortId),
+    teacherIdx: index('idx_cohort_teachers_teacher').on(table.teacherId),
+  })
+);
+
+export const cohortTransferRequests = pgTable(
+  'cohort_transfer_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    fromCohortId: uuid('from_cohort_id')
+      .references(() => cohorts.id, { onDelete: 'restrict' })
+      .notNull(),
+
+    toCohortId: uuid('to_cohort_id')
+      .references(() => cohorts.id, { onDelete: 'restrict' })
+      .notNull(),
+
+    status: text('status').notNull().default('pending'),
+
+    reason: text('reason'),
+    adminNote: text('admin_note'),
+
+    reviewedBy: uuid('reviewed_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    requestedAt: timestamp('requested_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    reviewedAt: timestamp('reviewed_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+  },
+  (table) => ({
+    userIdx: index('idx_cohort_transfer_requests_user').on(table.userId),
+    fromCohortIdx: index('idx_cohort_transfer_requests_from').on(table.fromCohortId),
+    toCohortIdx: index('idx_cohort_transfer_requests_to').on(table.toCohortId),
+    statusIdx: index('idx_cohort_transfer_requests_status').on(table.status),
+
+    // Only one pending transfer request per learner.
+    onePendingRequest: uniqueIndex('idx_cohort_transfer_requests_one_pending')
+      .on(table.userId)
+      .where(sql`${table.status} = 'pending'`),
+
+    differentCohortsCheck: check(
+      'cohort_transfer_requests_different_cohorts',
+      sql`${table.fromCohortId} <> ${table.toCohortId}`
+    ),
+
+    statusCheck: check(
+      'cohort_transfer_requests_status_check',
+      sql`${table.status} IN ('pending', 'approved', 'rejected', 'cancelled')`
+    ),
+
+    pendingReviewCheck: check(
+      'cohort_transfer_requests_pending_review_check',
+      sql`${table.status} <> 'pending' OR ${table.reviewedAt} IS NULL`
+    ),
+  })
+);
+
+// Inferred types
+export type Cohort = typeof cohorts.$inferSelect;
+export type NewCohort = typeof cohorts.$inferInsert;
+
+export type CohortMembership = typeof cohortMemberships.$inferSelect;
+export type NewCohortMembership = typeof cohortMemberships.$inferInsert;
+
+export type CohortTeacher = typeof cohortTeachers.$inferSelect;
+export type NewCohortTeacher = typeof cohortTeachers.$inferInsert;
+
+export type CohortTransferRequest = typeof cohortTransferRequests.$inferSelect;
+export type NewCohortTransferRequest = typeof cohortTransferRequests.$inferInsert;
 
 export type Organization = typeof organizations.$inferSelect;
 export type NewOrganization = typeof organizations.$inferInsert;
