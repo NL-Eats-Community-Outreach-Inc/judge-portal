@@ -12,6 +12,8 @@ import {
   pgEnum,
   primaryKey,
   boolean,
+  varchar,
+  date,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -22,6 +24,7 @@ export const userRoleEnum = pgEnum('user_role', [
   'participant',
   'super_admin',
   'learner',
+  'teacher',
 ]);
 export const criteriaCategoryEnum = pgEnum('criteria_category', ['technical', 'business']);
 export const teamAwardTypeEnum = pgEnum('team_award_type', ['technical', 'business', 'both']);
@@ -30,6 +33,7 @@ export const invitationRoleEnum = pgEnum('invitation_role', [
   'participant',
   'admin',
   'learner',
+  'teacher',
 ]);
 export const invitationStatusEnum = pgEnum('invitation_status', [
   'pending',
@@ -140,7 +144,7 @@ export const lessons = pgTable(
       .references(() => modules.id, { onDelete: 'cascade' })
       .notNull(),
 
-    sanityDocumentId: uuid('sanityDocumentId').notNull(),
+    sanityDocumentId: text('sanityDocumentId').notNull(),
 
     title: text('title').notNull(),
     description: text('description'),
@@ -194,6 +198,104 @@ export const learnerProgress = pgTable(
   })
 );
 
+export const courseComments = pgTable(
+  'course_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    courseId: uuid('course_id')
+      .references(() => courses.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    content: text('content').notNull(),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+
+    deletedAt: timestamp('deleted_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+  },
+  (table) => ({
+    courseIdx: index('idx_course_comments_course')
+      .on(table.courseId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+
+    userIdx: index('idx_course_comments_user').on(table.userId),
+
+    checkLength: check(
+      'course_comment_length',
+      sql`char_length(trim(${table.content})) BETWEEN 1 AND 2000`
+    ),
+  })
+);
+
+export const lessonComments = pgTable(
+  'lesson_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    lessonId: uuid('lesson_id')
+      .references(() => lessons.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    content: text('content').notNull(),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+
+    deletedAt: timestamp('deleted_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+  },
+  (table) => ({
+    lessonIdx: index('idx_lesson_comments_lesson')
+      .on(table.lessonId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+
+    userIdx: index('idx_lesson_comments_user').on(table.userId),
+
+    checkLength: check(
+      'lesson_comment_length',
+      sql`char_length(trim(${table.content})) BETWEEN 1 AND 2000`
+    ),
+  })
+);
+
 export const users = pgTable(
   'users',
   {
@@ -213,6 +315,74 @@ export const users = pgTable(
   },
   (table) => ({
     organizationIdx: index('idx_users_organization').on(table.organizationId),
+  })
+);
+
+export const userProfiles = pgTable('user_profiles', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+
+  displayName: varchar('display_name', { length: 40 }).notNull().default('New user'),
+
+  avatarPath: text('avatar_path'),
+
+  bio: varchar('bio', { length: 160 }),
+
+  updatedAt: timestamp('updated_at', {
+    withTimezone: true,
+    mode: 'string',
+  })
+    .default(sql`timezone('utc'::text, now())`)
+    .notNull()
+    .$onUpdate(() => sql`timezone('utc'::text, now())`),
+});
+
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type NewUserProfile = typeof userProfiles.$inferInsert;
+
+export const profileUpdateLimits = pgTable(
+  'profile_update_limits',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    usageDate: date('usage_date').notNull(),
+
+    updateCount: integer('update_count').notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.usageDate] }),
+    usageDateIdx: index('idx_profile_update_limits_usage_date').on(table.usageDate),
+  })
+);
+
+export const userRoles = pgTable(
+  'user_roles',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    role: userRoleEnum('role').notNull(),
+
+    grantedBy: uuid('granted_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    grantedSource: text('granted_source').notNull(),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.role] }),
+    userIdx: index('idx_user_roles_user').on(table.userId),
   })
 );
 
@@ -350,7 +520,7 @@ export const invitations = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     token: text('token').notNull().unique(),
     email: text('email').notNull(),
-    role: invitationRoleEnum('role').notNull(),
+    roles: invitationRoleEnum('roles').array().notNull(),
     status: invitationStatusEnum('status').default('pending').notNull(),
     customMessage: text('custom_message'),
     expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull(),
@@ -525,3 +695,24 @@ export type Submission = typeof submissions.$inferSelect;
 export type NewSubmission = typeof submissions.$inferInsert;
 export type SubmissionAiScore = typeof submissionAiScores.$inferSelect;
 export type NewSubmissionAiScore = typeof submissionAiScores.$inferInsert;
+
+export type Course = typeof courses.$inferSelect;
+export type NewCourse = typeof courses.$inferInsert;
+
+export type Module = typeof modules.$inferSelect;
+export type NewModule = typeof modules.$inferInsert;
+
+export type Lesson = typeof lessons.$inferSelect;
+export type NewLesson = typeof lessons.$inferInsert;
+
+export type LearnerProgress = typeof learnerProgress.$inferSelect;
+export type NewLearnerProgress = typeof learnerProgress.$inferInsert;
+
+export type UserRole = typeof userRoles.$inferSelect;
+export type NewUserRole = typeof userRoles.$inferInsert;
+
+export type CourseComment = typeof courseComments.$inferSelect;
+export type NewCourseComment = typeof courseComments.$inferInsert;
+
+export type LessonComment = typeof lessonComments.$inferSelect;
+export type NewLessonComment = typeof lessonComments.$inferInsert;

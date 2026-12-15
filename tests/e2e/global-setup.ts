@@ -18,10 +18,9 @@ import {
 import { submitLoginForm } from './support/login';
 
 /**
- * Runs once before the suite: makes sure the six accounts exist on the test
- * project with the expected passwords and roles (admin in the QA organization,
- * judges as its members), then signs each one in through the login form and
- * saves its storage state so the specs never spend time on the login page.
+ * Runs once before the suite: ensures every configured E2E account exists on
+ * the test project with its expected role, prepares the QA organization,
+ * signs each account in through the login form, and saves its storage state.
  */
 export default async function globalSetup(config: FullConfig) {
   const orgId = await ensureOrganization(E2E_ORGANIZATION.name, E2E_ORGANIZATION.slug);
@@ -30,7 +29,7 @@ export default async function globalSetup(config: FullConfig) {
     if (account.role === 'admin') await setUserOrganization(userId, orgId);
     if (account.role === 'judge') await ensureMembership(orgId, userId);
   }
-  // Leftovers from an interrupted run would otherwise confuse the dashboards
+  // Leftovers from an interrupted run would otherwise confuse the dashboards.
   await deleteQaEvents();
 
   const baseURL =
