@@ -30,7 +30,7 @@ export function isCohortStatus(value: unknown): value is CohortStatus {
 }
 
 export function isDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
 
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
@@ -38,7 +38,7 @@ export function isDate(value: unknown): value is string {
 
 /** PostgreSQL TIME input, accepting HH:mm or HH:mm:ss. */
 export function isTime(value: unknown): value is string {
-  return typeof value === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$/.test(value);
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value);
 }
 
 /** Validate an IANA timezone identifier using the runtime's timezone database. */
@@ -121,5 +121,5 @@ export async function canAccessCohort(actor: CohortActor, cohortId: string): Pro
 
 /** Cohort naming convention required by the stakeholder specification. */
 export function isCohortName(value: unknown): value is string {
-  return typeof value === 'string' && /^Cohort [1-9]\\d*$/.test(value.trim());
+  return typeof value === 'string' && /^Cohort [1-9]\d*$/.test(value.trim());
 }

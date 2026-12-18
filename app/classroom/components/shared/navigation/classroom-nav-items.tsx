@@ -1,4 +1,4 @@
-import { BookOpen, LayoutDashboard, Users } from 'lucide-react';
+import { BookOpen, LayoutDashboard, MessageSquare, Users } from 'lucide-react';
 
 import type { ClassroomRole } from '../classroom-layout-client';
 
@@ -14,6 +14,21 @@ export interface ClassroomNavItem {
 export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
   const basePath = `/classroom/${role}`;
   const meetTheClassPath = `${basePath}/meet-the-class`;
+  const discussionsPath = `${basePath}/discussions`;
+  const discussionsItem: ClassroomNavItem = {
+    label: 'Discussions',
+    mobileLabel: 'Discuss',
+    href: discussionsPath,
+    icon: MessageSquare,
+    active: (path) => path === discussionsPath || path.startsWith(`${discussionsPath}/`),
+  };
+  const meetTheClassItem: ClassroomNavItem = {
+    label: 'Meet the Class',
+    mobileLabel: 'Class',
+    href: meetTheClassPath,
+    icon: Users,
+    active: (path) => path === meetTheClassPath || path.startsWith(`${meetTheClassPath}/`),
+  };
 
   if (role === 'teacher') {
     return [
@@ -24,13 +39,8 @@ export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
         icon: BookOpen,
         active: (path) => path === basePath || path.startsWith(`${basePath}/courses/`),
       },
-      {
-        label: 'Meet the Class',
-        mobileLabel: 'Class',
-        href: meetTheClassPath,
-        icon: Users,
-        active: (path) => path === meetTheClassPath || path.startsWith(`${meetTheClassPath}/`),
-      },
+      discussionsItem,
+      meetTheClassItem,
     ];
   }
 
@@ -49,12 +59,7 @@ export function getClassroomNavItems(role: ClassroomRole): ClassroomNavItem[] {
       icon: BookOpen,
       active: (path) => path === `${basePath}/courses` || path.startsWith(`${basePath}/courses/`),
     },
-    {
-      label: 'Meet the Class',
-      mobileLabel: 'Class',
-      href: meetTheClassPath,
-      icon: Users,
-      active: (path) => path === meetTheClassPath || path.startsWith(`${meetTheClassPath}/`),
-    },
+    discussionsItem,
+    meetTheClassItem,
   ];
 }

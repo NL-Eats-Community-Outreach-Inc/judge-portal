@@ -44,20 +44,7 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
 
-    // Learner lifecycle
-    {
-      name: 'classroom-learner-setup',
-      testMatch: /classroom\/learner\/setup\/seed-course\.setup\.ts/,
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      name: 'classroom-learner',
-      testMatch: /classroom\/learner\/(?!setup\/).*\.spec\.ts/,
-      dependencies: ['classroom-learner-setup'],
-      use: { ...devices['Desktop Chrome'] },
-    },
-
-    // LEARNER: backend setup -> learner tests -> cleanup.
+    // Learner lifecycle: setup -> tests -> cleanup
     {
       name: 'classroom-learner-setup',
       testMatch: /classroom\/learner\/setup\/seed-course\.setup\.ts/,
@@ -66,7 +53,7 @@ export default defineConfig({
     },
     {
       name: 'classroom-learner',
-      testMatch: /classroom\/(learner|navigation)\/.*\.spec\.ts/,
+      testMatch: /classroom\/(learner|navigation)\/(?!setup\/).*\.spec\.ts/,
       dependencies: ['classroom-learner-setup'],
       use: { ...devices['Desktop Chrome'] },
     },

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Pin, PinOff, Trash2, X } from 'lucide-react';
 
 interface CommentActionsProps {
   content: string;
@@ -9,6 +9,11 @@ interface CommentActionsProps {
   canDelete: boolean;
   onSave: (content: string) => Promise<void>;
   onDelete: () => Promise<void>;
+  canPin?: boolean;
+  isPinned?: boolean;
+  onPin?: (value: boolean) => Promise<void>;
+  deleteConfirmation?: string;
+  itemLabel?: string;
 }
 
 export function CommentActions({
@@ -17,6 +22,11 @@ export function CommentActions({
   canDelete,
   onSave,
   onDelete,
+  canPin = false,
+  isPinned = false,
+  onPin,
+  deleteConfirmation = 'Delete this comment?',
+  itemLabel = 'comment',
 }: CommentActionsProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(content);
@@ -32,20 +42,20 @@ export function CommentActions({
       await onSave(trimmed);
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update comment.');
+      setError(err instanceof Error ? err.message : `Unable to update ${itemLabel}.`);
     } finally {
       setBusy(false);
     }
   }
 
   async function remove() {
-    if (busy || !window.confirm('Delete this comment?')) return;
+    if (busy || !window.confirm(deleteConfirmation)) return;
     setBusy(true);
     setError(null);
     try {
       await onDelete();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete comment.');
+      setError(err instanceof Error ? err.message : `Unable to delete ${itemLabel}.`);
     } finally {
       setBusy(false);
     }
@@ -95,7 +105,7 @@ export function CommentActions({
     );
   }
 
-  if (!canEdit && !canDelete) return null;
+  if (!canEdit && !canDelete && !canPin) return null;
 
   return (
     <div className="mt-3">
@@ -111,6 +121,25 @@ export function CommentActions({
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit
+          </button>
+        )}
+        {canPin && onPin && (
+          <button
+            type="button"
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              void onPin(!isPinned)
+                .catch((err) =>
+                  setError(err instanceof Error ? err.message : 'Unable to update pin.')
+                )
+                .finally(() => setBusy(false));
+            }}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+          >
+            {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            {isPinned ? 'Unpin' : 'Pin'}
           </button>
         )}
         {canDelete && (

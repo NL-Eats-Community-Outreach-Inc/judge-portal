@@ -23,6 +23,7 @@ import {
   Camera,
   Pencil,
   X,
+  GraduationCap,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth/client';
 import { ROLE_THEME, type AppRole } from '@/lib/theme';
@@ -111,6 +112,38 @@ export function AppHeader({
 
   const theme = ROLE_THEME[activeRole];
   const RoleIcon = theme.icon;
+
+  const [learnerCohort, setLearnerCohort] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (role !== 'learner') {
+      setLearnerCohort(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadCohort() {
+      try {
+        const response = await fetch('/api/cohort');
+        if (!response.ok) return;
+
+        const data: { cohorts: { name: string }[] } = await response.json();
+
+        if (!cancelled) {
+          setLearnerCohort(data.cohorts[0]?.name ?? null);
+        }
+      } catch {
+        console.error('Could not load learner cohort');
+      }
+    }
+
+    void loadCohort();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
 
   useEffect(() => {
     let cancelled = false;
@@ -411,6 +444,13 @@ export function AppHeader({
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
           {actions}
           <ThemeSwitcher />
+
+          {role === 'learner' && learnerCohort && (
+            <Badge variant="secondary" className="hidden sm:inline-flex items-center gap-1 text-sm">
+              <GraduationCap className="h-3 w-3" />
+              {learnerCohort}
+            </Badge>
+          )}
 
           {sessionEmail === undefined ? (
             <div className="h-9 w-32 bg-muted animate-pulse rounded-md" aria-hidden="true" />

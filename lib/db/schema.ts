@@ -15,6 +15,7 @@ import {
   varchar,
   date,
   time,
+  AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -894,6 +895,102 @@ export const cohortTransferRequests = pgTable(
     ),
   })
 );
+
+export const discussions = pgTable(
+  'discussions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    cohortId: uuid('cohort_id')
+      .references(() => cohorts.id, { onDelete: 'restrict' })
+      .notNull(),
+
+    // NULL = main post; otherwise references the main post.
+    parentId: uuid('parent_id').references((): AnyPgColumn => discussions.id, {
+      onDelete: 'restrict',
+    }),
+
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    authorRole: text('author_role').notNull(),
+
+    content: text('content').notNull(),
+
+    deletedAt: timestamp('deleted_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+
+    deletedBy: uuid('deleted_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    isPinned: boolean('is_pinned').notNull().default(false),
+
+    isAnnouncement: boolean('is_announcement').notNull().default(false),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull(),
+
+    updatedAt: timestamp('updated_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .default(sql`timezone('utc'::text, now())`)
+      .notNull()
+      .$onUpdate(() => sql`timezone('utc'::text, now())`),
+  },
+  (table) => ({
+    cohortFeedIdx: index('idx_discussions_cohort_created')
+      .on(table.cohortId, table.createdAt)
+      .where(sql`${table.parentId} IS NULL`),
+
+    parentIdx: index('idx_discussions_parent_created')
+      .on(table.parentId, table.createdAt)
+      .where(sql`${table.parentId} IS NOT NULL`),
+
+    userIdx: index('idx_discussions_user_created').on(table.userId, table.createdAt),
+
+    pinnedIdx: index('idx_discussions_cohort_pinned')
+      .on(table.cohortId, table.createdAt)
+      .where(
+        sql`${table.parentId} IS NULL
+          AND ${table.isPinned} = true
+          AND ${table.deletedAt} IS NULL`
+      ),
+
+    contentLengthCheck: check(
+      'discussions_content_length',
+      sql`char_length(trim(${table.content})) BETWEEN 1 AND 10000`
+    ),
+
+    roleCheck: check(
+      'discussions_author_role_check',
+      sql`${table.authorRole} IN ('learner', 'teacher', 'admin', 'super_admin')`
+    ),
+
+    replyFeaturesCheck: check(
+      'discussions_reply_features_check',
+      sql`${table.parentId} IS NULL
+        OR (${table.isPinned} = false AND ${table.isAnnouncement} = false)`
+    ),
+
+    deletionCheck: check(
+      'discussions_deletion_consistency',
+      sql`(${table.deletedAt} IS NULL AND ${table.deletedBy} IS NULL)
+        OR ${table.deletedAt} IS NOT NULL`
+    ),
+  })
+);
+
+export type Discussion = typeof discussions.$inferSelect;
+export type NewDiscussion = typeof discussions.$inferInsert;
 
 // Inferred types
 export type Cohort = typeof cohorts.$inferSelect;

@@ -5,6 +5,7 @@ import { MessageSquare } from 'lucide-react';
 import { CommentComposer } from './comment-composer';
 import { CommentList } from './comment-list';
 import type { ClassroomComment, CommentResponse, CommentSectionProps } from './comment-types';
+import { getApiErrorMessage } from './comment-utils';
 
 const PAGE_SIZE = 20;
 
@@ -13,13 +14,6 @@ function getEndpoint(props: CommentSectionProps) {
     return `/api/comments/course/${encodeURIComponent(props.courseSlug)}`;
   const query = new URLSearchParams({ courseSlug: props.courseSlug, moduleSlug: props.moduleSlug });
   return `/api/comments/lesson/${encodeURIComponent(props.lessonSlug)}?${query.toString()}`;
-}
-
-async function getErrorMessage(response: Response) {
-  const data = await response.json().catch(() => null);
-  return (
-    data?.message || data?.error_message || data?.error || `Request failed (${response.status})`
-  );
 }
 
 export function CommentSection(props: CommentSectionProps) {
@@ -40,7 +34,7 @@ export function CommentSection(props: CommentSectionProps) {
         `${endpoint}${separator}page=${requestedPage}&pageSize=${PAGE_SIZE}`,
         { cache: 'no-store' }
       );
-      if (!response.ok) throw new Error(await getErrorMessage(response));
+      if (!response.ok) throw new Error(await getApiErrorMessage(response));
 
       const data = (await response.json()) as CommentResponse;
       if (!Array.isArray(data.comments) || !data.pagination)
@@ -89,7 +83,7 @@ export function CommentSection(props: CommentSectionProps) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content }),
     });
-    if (!response.ok) throw new Error(await getErrorMessage(response));
+    if (!response.ok) throw new Error(await getApiErrorMessage(response));
     await loadInitial();
   }
 
@@ -103,7 +97,7 @@ export function CommentSection(props: CommentSectionProps) {
         body: JSON.stringify({ content }),
       }
     );
-    if (!response.ok) throw new Error(await getErrorMessage(response));
+    if (!response.ok) throw new Error(await getApiErrorMessage(response));
     await loadInitial();
   }
 
@@ -113,7 +107,7 @@ export function CommentSection(props: CommentSectionProps) {
       `${endpoint}${separator}commentId=${encodeURIComponent(commentId)}`,
       { method: 'DELETE' }
     );
-    if (!response.ok) throw new Error(await getErrorMessage(response));
+    if (!response.ok) throw new Error(await getApiErrorMessage(response));
     await loadInitial();
   }
 

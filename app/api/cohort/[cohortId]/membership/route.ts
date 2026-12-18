@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { authServer } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { cohortMemberships, cohorts, userProfiles } from '@/lib/db/schema';
+import { cohortMemberships, cohorts, userProfiles, userRoles } from '@/lib/db/schema';
 import { handleRouteError, sendApiError } from '@/lib/utils/api-errors';
 import {
   canAccessCohort,
-  hasRole,
   isUuid,
   readJson,
   type CohortRouteContext,
@@ -72,14 +71,22 @@ export async function POST(request: NextRequest, { params }: CohortRouteContext)
     if (!isUuid(cohortId))
       return sendApiError(400, 'INVALID_COHORT_ID', 'A valid cohort ID is required');
     const body = await readJson(request);
-    if (!body || !isUuid(body.userId))
-      return sendApiError(400, 'INVALID_USER_ID', 'A valid learner userId is required');
-    if (!(await hasRole(body.userId, 'learner')))
+    const requestedIds: unknown = body?.userIds ?? (body?.userId ? [body.userId] : null);
+    if (!Array.isArray(requestedIds) || requestedIds.length === 0 || !requestedIds.every(isUuid))
+      return sendApiError(
+        400,
+        'INVALID_USER_IDS',
+        'A non-empty array of valid learner user IDs is required'
+      );
+
+    const userIds = [...new Set(requestedIds as string[])];
+    if (userIds.length !== requestedIds.length)
       return sendApiError(
         422,
-        'NOT_A_LEARNER',
-        'The selected user does not have an assigned learner role'
+        'DUPLICATE_USER_IDS',
+        'The learner selection contains duplicate users'
       );
+
     const [cohort] = await db.select().from(cohorts).where(eq(cohorts.id, cohortId)).limit(1);
     if (!cohort) return sendApiError(404, 'COHORT_NOT_FOUND', 'Cohort not found');
     if (cohort.status === 'archived' || cohort.status === 'completed')
@@ -88,28 +95,55 @@ export async function POST(request: NextRequest, { params }: CohortRouteContext)
         'COHORT_CLOSED',
         'Learners cannot be assigned to a completed or archived cohort'
       );
-    const [existing] = await db
-      .select()
+
+    const learnerRows = await db
+      .select({ userId: userRoles.userId })
+      .from(userRoles)
+      .where(and(inArray(userRoles.userId, userIds), eq(userRoles.role, 'learner')));
+    const learnerIdSet = new Set(learnerRows.map((row) => row.userId));
+    const invalidIds = userIds.filter((id) => !learnerIdSet.has(id));
+    if (invalidIds.length > 0)
+      return sendApiError(
+        422,
+        'NOT_A_LEARNER',
+        'One or more selected accounts do not have an assigned learner role',
+        { invalidUserIds: invalidIds }
+      );
+
+    const existingMemberships = await db
+      .select({ userId: cohortMemberships.userId, cohortId: cohortMemberships.cohortId })
       .from(cohortMemberships)
-      .where(and(eq(cohortMemberships.userId, body.userId), eq(cohortMemberships.status, 'active')))
-      .limit(1);
-    if (existing)
+      .where(
+        and(inArray(cohortMemberships.userId, userIds), eq(cohortMemberships.status, 'active'))
+      );
+    if (existingMemberships.length > 0)
       return sendApiError(
         409,
         'ACTIVE_MEMBERSHIP_EXISTS',
-        'This learner already belongs to a current cohort. Move them instead.'
+        'One or more selected learners already belong to a current cohort. Remove or move them before assigning this batch.',
+        {
+          alreadyAssigned: existingMemberships,
+        }
       );
-    const [membership] = await db
-      .insert(cohortMemberships)
-      .values({
-        cohortId,
-        userId: body.userId,
-        status: 'active',
-        assignmentSource: 'admin',
-        assignedBy: admin.id,
-      })
-      .returning();
-    return NextResponse.json({ membership }, { status: 201 });
+
+    const now = new Date().toISOString();
+    const memberships = await db.transaction(async (tx) =>
+      tx
+        .insert(cohortMemberships)
+        .values(
+          userIds.map((userId) => ({
+            cohortId,
+            userId,
+            status: 'active' as const,
+            assignmentSource: 'admin' as const,
+            assignedBy: admin.id,
+            joinedAt: now,
+          }))
+        )
+        .returning()
+    );
+
+    return NextResponse.json({ memberships, assignedCount: memberships.length }, { status: 201 });
   } catch (error) {
     return handleRouteError(error, 'POST cohort membership');
   }
@@ -196,41 +230,5 @@ export async function PATCH(request: NextRequest, { params }: CohortRouteContext
     return NextResponse.json({ membership: updated });
   } catch (error) {
     return handleRouteError(error, 'PATCH cohort membership');
-  }
-}
-
-/** DELETE is a soft withdrawal, never a destructive delete. */
-export async function DELETE(request: NextRequest, { params }: CohortRouteContext) {
-  try {
-    await authServer.requireAdmin();
-    const { cohortId } = await params;
-    if (!isUuid(cohortId))
-      return sendApiError(400, 'INVALID_COHORT_ID', 'A valid cohort ID is required');
-    const userId = new URL(request.url).searchParams.get('userId');
-    if (!isUuid(userId))
-      return sendApiError(400, 'INVALID_USER_ID', 'A valid userId query parameter is required');
-    const [updated] = await db
-      .update(cohortMemberships)
-      .set({
-        status: 'withdrawn',
-        endedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      })
-      .where(
-        and(
-          eq(cohortMemberships.cohortId, cohortId),
-          eq(cohortMemberships.userId, userId),
-          eq(cohortMemberships.status, 'active')
-        )
-      )
-      .returning();
-    if (!updated)
-      return sendApiError(404, 'ACTIVE_MEMBERSHIP_NOT_FOUND', 'Active membership not found');
-    return NextResponse.json({
-      membership: updated,
-      message: 'Membership withdrawn; history preserved.',
-    });
-  } catch (error) {
-    return handleRouteError(error, 'DELETE cohort membership (withdraw)');
   }
 }

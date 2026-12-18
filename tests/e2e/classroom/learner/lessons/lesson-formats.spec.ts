@@ -13,17 +13,9 @@ async function verifyCompletionState(page: Page) {
   const completionHeading = page.getByRole('heading', {
     name: /^(Finished this lesson\?|Lesson completed!)$/,
   });
-<<<<<<< HEAD
-
   await expect(completionHeading).toBeVisible();
   const completeButton = page.getByRole('button', { name: 'Complete Lesson' });
   const completedButton = page.getByRole('button', { name: 'Completed' });
-
-=======
-  await expect(completionHeading).toBeVisible();
-  const completeButton = page.getByRole('button', { name: 'Complete Lesson' });
-  const completedButton = page.getByRole('button', { name: 'Completed' });
->>>>>>> d2f6eb2 (test(classroom): add individual learner and teacher testing system)
   await expect(completeButton.or(completedButton)).toBeVisible();
   if (await completedButton.isVisible()) await expect(completedButton).toBeDisabled();
 }
