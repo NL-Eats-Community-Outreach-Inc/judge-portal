@@ -1,142 +1,223 @@
 # JudgePortal
 
-A multi-tenant judging platform for hackathons and competitive events. Organizations run events through a four-stage lifecycle, judges score teams against weighted criteria, participants register and form teams with join codes, and super admins oversee the platform.
+JudgePortal is a multi-tenant web application for hackathons, judging events, and classroom delivery. Organizations use the original event-management tools to run competitions, while the Classroom Portal provides courses, lessons, learner progress, class profiles, comments, cohorts, and cohort discussions.
 
-## Features
+This README is the starting point for developers joining the project. It covers the current repository structure, local setup, major subsystems, database workflow, permissions, and tests. When in doubt, treat the implementation in `lib/db/schema.ts`, `app/api/`, and the relevant feature helpers as the source of truth.
 
-### Super admins
+## Contents
 
-- Create, edit and delete organizations
-- View every user on the platform, change roles, delete accounts
-- Invite admins to an organization with an invitation link
-- Reassign admins whose organization was deleted
+- [Product areas and roles](#product-areas-and-roles)
+- [Technology](#technology)
+- [Repository map](#repository-map)
+- [Local development setup](#local-development-setup)
+- [Environment variables](#environment-variables)
+- [Database workflow](#database-workflow)
+- [Architecture and important code paths](#architecture-and-important-code-paths)
+- [Classroom Portal](#classroom-portal)
+- [Cohorts and discussions](#cohorts-and-discussions)
+- [API route map](#api-route-map)
+- [Authentication and authorization](#authentication-and-authorization)
+- [Testing](#testing)
+- [Common commands](#common-commands)
+- [Operational cautions](#operational-cautions)
+- [Current handoff notes](#current-handoff-notes)
 
-### Admins (organization-scoped)
+## Product areas and roles
 
-- Events with a four-stage lifecycle: `setup` → `open` → `active` → `completed`
-- Invitation links for judges, participants and admins (no email is sent; the link is shown for copying)
-- Judge assignment per event, with score-preservation warnings
-- Teams with award types (Technical, Business, Both), presentation order (drag and drop) and join codes
-- Weighted scoring criteria (0–100 %) in two categories
-- Results dashboard with Total, Average and Weighted modes, award-type filter, live refresh; equal scores carry a Tie badge
-- Three CSV exports: rankings (with a `Tied` column), the full judge × criterion matrix, and every judge's comment per team and criterion; text cells that would open as a formula are prefixed with a quote
-- Teams tab shows every team's join code with a copy button, so participants can join an admin-created team
-- Guards: events can only be deleted in `setup`; duplicate team and criterion names are refused with a message
+JudgePortal currently contains two major product areas.
 
-### Judges
+### Event judging platform
 
-- Dashboard of assigned `active` events, one URL per event
-- Sidebar with per-team completion state
-- Auto-saving scores and comments; only the criteria that apply to a team's award type are shown or accepted
-- Membership in several organizations; join more from Settings
+- **Super admins** manage organizations and platform users, and can invite organization admins.
+- **Admins** manage events within their organization, including teams, criteria, judge assignments, invitations, results, and exports.
+- **Judges** work on events to which they are assigned. They score teams against applicable criteria and can leave comments.
+- **Participants** browse eligible events, register, create or join teams using join codes, and manage team membership while the event permits it.
 
-### Participants
+Events follow this lifecycle:
 
-- Browse `open` and `active` events from every organization, register, unregister
-- Create a team (6-character join code) or join one with a code
-- Edit team details, regenerate the code, leave; creator transfer when the creator leaves; the creator can remove a member while the event is open
-- Teams lock when judging starts
+`setup` → `open` → `active` → `completed`
 
-## Tech stack
+The implementation applies lifecycle restrictions to operations such as editing criteria, managing teams, deleting events, and scoring.
 
-Next.js 15 (App Router) · React 19 · TypeScript (strict) · Supabase (Postgres, Auth) · Drizzle ORM · Tailwind CSS 3.4 · shadcn/ui · @dnd-kit · Sonner · next-themes · Vitest · Playwright
+### Classroom Portal
 
-## Setup
+The Classroom Portal is the in-house learning environment. It currently includes:
+
+- **Learners:** browse the course catalogue, open courses and lessons, view supported lesson content, track lesson progress, use class profiles, comment on courses and lessons, and participate in their current cohort's discussion board.
+- **Teachers:** manage courses, modules, lessons, and learning assets; view class members; and access discussions for cohorts assigned to them.
+- **Admins:** manage cohorts and cohort membership/teacher assignments. Admins also have broad cohort access for discussion moderation and management.
+
+A user's available roles are stored in the `user_roles` enum and role assignments are represented by `user_role`. The active role used by the application is distinct from the set of roles assigned to a user; see [Authentication and authorization](#authentication-and-authorization).
+
+## Technology
+
+| Area           | Technology                                                                 |
+| -------------- | -------------------------------------------------------------------------- |
+| Web framework  | Next.js 15 App Router                                                      |
+| UI             | React 19, TypeScript, Tailwind CSS 3.4, Radix UI / shadcn components       |
+| Database       | Supabase Postgres                                                          |
+| ORM and schema | Drizzle ORM and Drizzle Kit                                                |
+| Authentication | Supabase Auth with `@supabase/ssr`                                         |
+| Course content | Sanity CMS / Portable Text                                                 |
+| Video          | Mux uploads, assets, playback, and signed playback tokens                  |
+| UI utilities   | Sonner, next-themes, dnd-kit, Lucide icons                                 |
+| Unit tests     | Vitest with V8 coverage                                                    |
+| Browser tests  | Playwright                                                                 |
+
+## Project Structure
+
+```
+app/
+  admin/                  Event administration UI and cohort management
+  super-admin/            Organization and platform-user administration
+  judge/                  Judge dashboard and scoring UI
+  participant/            Event discovery, registration, and team UI
+  classroom/
+    learner/              Learner dashboard, catalogue, courses, lessons
+    teacher/              Teacher course and lesson management
+    components/shared/    Classroom layout, navigation, comments, discussions, profiles, and Meet the Class components
+  api/                    Next.js Route Handlers (backend API)
+  auth/                   Authentication pages and callback handling
+  invite/                 Invitation acceptance page
+
+components/               Shared application UI and UI primitives
+lib/
+  auth/                   Server/client auth and authorization helpers
+  classroom/              Cohort, discussion, comments, and class-member helpers
+  db/                     Drizzle client, schema, and database error helpers
+  mux/                    Mux client and upload helpers
+  sanity/                 Sanity clients
+  supabase/               Supabase browser, server, and middleware clients
+  utils/                  API errors, CSV, join codes, and general utilities
+  config.ts               Compile-time feature flags
+
+supabase/migrations/
+  consolidated_setup.sql  Consolidated SQL setup (base database policies/functions)
+  features/               Ordered feature migrations
+  archive/                Historical migrations retained for reference
+
+scripts/                  Database setup, seed, migration, backup, and comparison scripts
+commands/                 Project-specific command/runbook scripts
+AI/ backend/              optional proposal pre-screening service (not deployed)
+
+tests/
+  unit/                   Vitest tests for helpers and API route handlers
+  e2e/                    Playwright browser tests and support utilities
+
+.github/workflows/        CI workflows
+```
+
+## Local development setup
 
 ### Prerequisites
 
-- Node.js 20+
-- A Supabase project
+- Node.js 20 or newer
+- npm
+- A Supabase project with Postgres and Authentication enabled
+- A Sanity project for Classroom Portal content
+- Mux credentials for video upload and signed playback functionality
 
-### Steps
+### 1. Install dependencies
 
-1. Install
+```bash
+git clone <repository-url>
+cd judge-portal
+npm install
+```
 
-   ```bash
-   git clone <repository-url>
-   cd judgeportal
-   npm install
-   ```
+### 2. Configure Supabase
 
-2. Supabase project
-   - Authentication → Sign In / Providers: enable Email, turn **off** "Confirm email" (sign-ups are password based; there is no mailer, see [Email](#email))
-   - Authentication → URL Configuration: add your site URL and `http://localhost:3000/**` to the redirect list
-   - Settings → API: copy the URL, anon key and service-role key; Settings → Database: copy the connection string
+In the Supabase dashboard:
 
-3. Environment
+1. Enable Email under Authentication → Sign In / Providers.
+2. Turn off **Confirm email** for password-based local sign-up. The project does not currently use an SMTP provider; see [Email behaviour](#email-behaviour).
+3. Add the local application URL (for example, `http://localhost:3000`) to Authentication → URL Configuration.
+4. Copy the project URL, anon/public key, service-role key, and Postgres connection string.
 
-   Create `.env.local`:
+### 3. Create `.env.local`
 
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJh...
-   SUPABASE_SERVICE_ROLE_KEY=eyJh...
-   DATABASE_URL=postgresql://...
-   ```
+Start with the required values below, then add the service credentials needed for the features you intend to run. Do not commit `.env.local` or share service-role, database, Mux, or Sanity tokens.
 
-   `DATABASE_URL` can be the transaction pooler string (port 6543): `drizzle.config.ts` switches drizzle-kit to the session pooler (port 5432) on its own, because introspection through the transaction pooler intermittently fails with `Cannot read properties of undefined (reading 'replace')`.
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<supabase-anon-key>
+SUPABASE_SERVICE_ROLE_KEY=<supabase-service-role-key>
+DATABASE_URL=<postgres-connection-string>
 
-   Optional:
+NEXT_PUBLIC_SANITY_PROJECT_ID=<sanity-project-id>
+NEXT_PUBLIC_SANITY_DATASET=<sanity-dataset>
+SANITY_API_READ_TOKEN=<sanity-read-token>
+SANITY_API_WRITE_TOKEN=<sanity-write-token>
 
-   | Variable                     | Purpose                                                                                                                             |
-   | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-   | `SUPABASE_ACCESS_TOKEN`      | `npm run setup:email-template` (account token from the Supabase dashboard)                                                          |
-   | `AI_SCORING_URL`             | Proposal pre-screening service (see `AI/README.md`); unset → no call is made                                                        |
-   | `AI_SCORING_TIMEOUT_MS`      | Timeout for that call (default 10000)                                                                                               |
-   | `ALLOW_TEST_UTILITIES`       | `true` on a **test** database only; required by the Playwright helpers that create users                                            |
-   | `DB_SETUP_ALLOW_ANY_PROJECT` | `true` lets `db:setup` and `db:seed` run against a project other than the test project (a genuinely new one); they refuse otherwise |
-   | `BASE_URL`                   | Playwright base URL (default `http://localhost:3000`)                                                                               |
+MUX_TOKEN_ID=<mux-token-id>
+MUX_TOKEN_SECRET=<mux-token-secret>
+MUX_SIGNING_KEY_PRIVATE=<mux-signing-private-key>
+MUX_WEBHOOK_SECRET=<mux-webhook-signing-secret>
+```
 
-4. Database
+`DATABASE_URL` should be a Supabase Postgres connection string. For Supabase pooler URLs using port `6543`, `drizzle.config.ts` rewrites the pooler port to `5432` for Drizzle Kit introspection; the application connection string itself is not rewritten there.
 
-   ```bash
-   npm run db:setup     # drizzle-kit push + consolidated_setup.sql
-   npm run db:update    # applies EVERY file in supabase/migrations/features/, in order
-   ```
+### 4. Set up the database
 
-   `npm run db:setup:seed` also loads the sample organization, events, users and scores (see test accounts below).
+**Important:** `npm run db:setup` runs `drizzle-kit push --force`. It is intended for a fresh/test database and can alter or destroy existing schema state. Read [Database workflow](#database-workflow) and [Operational cautions](#operational-cautions) before running it. Do not point it at production.
 
-5. Run
+For a fresh database, the setup script currently refuses database URLs that do not match the repository's configured test project unless `DB_SETUP_ALLOW_ANY_PROJECT=true` is explicitly set. That override is for provisioning a genuinely new project only; it is not a general production bypass.
 
-   ```bash
-   npm run dev
-   ```
+```bash
+npm run db:setup
+npm run db:update
+```
 
-   Open http://localhost:3000.
+To create the sample event-platform data as well:
 
-### First admin
+```bash
+npm run db:setup:seed
+```
 
-1. Sign up at `/auth/sign-up` (Judge or Participant), or create the user in the Supabase dashboard.
-2. In the dashboard (Table Editor → `users`) set `role` to `super_admin`, or to `admin` together with an `organization_id`.
-3. Log in again. A super admin creates organizations and invites admins; an admin creates events.
+The seed is primarily for the event/judging workflow. Classroom E2E setup separately provisions its learner and teacher accounts and course fixtures.
 
-### Seeded test accounts (`db:setup:seed`)
+### 5. Start the application
 
-| Role  | Email                 | Password   |
-| ----- | --------------------- | ---------- |
-| Admin | `admin@example.com`   | `admin123` |
-| Judge | `judge1@example.com`  | `judge123` |
-| Judge | `judge2@example.com`  | `judge123` |
-| Judge | `judge3@example.com`  | `judge123` |
+```bash
+npm run dev
+```
 
-## Email
+Open [http://localhost:3000](http://localhost:3000).
 
-There is no SMTP provider and none is planned; the Supabase built-in mailer allows two emails per hour for the whole project, so every email-dependent control is switched off (`EMAIL_FEATURES_ENABLED` in `lib/config.ts`):
+### 6. Create or assign an initial user
 
-- Login and sign-up offer the password form only.
-- Invitation links do not send anything: the admin copies the link, the invitee opens it and chooses a password.
-- `/auth/forgot-password` tells the user to contact the organizer. The account holder sets a new password for the user in the Supabase dashboard (Authentication → Users); the dashboard's "send password recovery" option is not used because it sends an email.
+The application stores the Supabase Auth identity and application profile/role data separately. For a first local administrator, create the Auth user and ensure the matching application user/role assignment is present in the database. The relevant tables are `users` and `user_roles`; inspect `lib/db/schema.ts` and `lib/auth/` before manually editing role data.
 
-## Feature flags (`lib/config.ts`)
+For an event-platform admin, the user also needs the appropriate `organization_id`. Classroom admin permissions are checked against the active `admin` role and cohort authorization rules.
 
-| Flag                     | Value   | Effect                                                                                     |
-| ------------------------ | ------- | ------------------------------------------------------------------------------------------ |
-| `EMAIL_FEATURES_ENABLED` | `false` | Hides passwordless login/sign-up, the forgot-password form and the OTP invitation step      |
-| `SUBMISSIONS_ENABLED`    | `false` | Hides the team proposal form; `POST /api/submissions` answers 404; scorer is never called   |
+## Database workflow
 
-Both are compile-time constants; the code behind them is kept, not deleted.
+### Schema source
 
-## Commands
+The Drizzle schema is maintained in `lib/db/schema.ts`. It defines the application tables and enums. Current table groups include:
+
+- **Organizations and events:** `organizations`, `events`
+- **Judging:** `teams`, `criteria`, `event_judges`, `scores`
+- **Accounts and membership:** `users`, `user_profiles`, `profile_update_limits`, `user_roles`, `invitations`, `event_participants`, `team_members`, `organization_members`
+- **Classroom content and progress:** `courses`, `modules`, `lessons`, `learner_progress`
+- **Comments and cohort learning:** `course_comments`, `lesson_comments`, `cohorts`, `cohort_memberships`, `cohort_teachers`, `cohort_transfer_requests`, `discussions`
+- **Optional submissions:** `submissions`, `submission_ai_scores`
+
+The schema currently defines 26 tables. Read the actual schema before making structural changes; this README is an orientation aid, not a replacement for the schema definitions.
+
+### Migration layout
+
+- `supabase/migrations/consolidated_setup.sql` contains consolidated database setup, including supporting SQL objects such as policies, functions, and triggers.
+- `supabase/migrations/features/` contains numbered feature migrations. Current feature files include invitations, multi-tenant participants, submissions, LearnWorlds removal, constraint/timestamp alignment, learner and teacher roles, comments/profiles, cohorts, and discussions.
+- `supabase/migrations/archive/` contains historical migrations. These are retained for reference and are not the current feature-migration sequence.
+
+Apply feature migrations with:
+
+```bash
+npm run db:update
+```
+
+### Useful database commands
 
 ```bash
 npm run dev                 # dev server (Turbopack)
@@ -162,71 +243,149 @@ npm run db:reset:test       # wipe the test project (public schema + auth users)
 npm run setup:email-template
 ```
 
-`scripts/compare-databases.ts` prints schema differences between `DATABASE_URL` and `COMPARE_DATABASE_URL` (tables, columns, enums, constraints, indexes, policies, triggers, functions) and exits 2 when there are any.
+A database comparison script is also present at `scripts/compare-databases.ts`. It compares `DATABASE_URL` with `COMPARE_DATABASE_URL` and reports differences in tables, columns, enums, constraints, indexes, policies, triggers, and functions.
 
-## Project structure
+## Architecture and important code paths
 
-```
-app/
-  super-admin/        dashboard: organizations, platform users
-  admin/              dashboard: events, teams, criteria, results, users
-  judge/              dashboard, event/[eventId], team scoring, settings
-  participant/        dashboard, event/[eventId], settings
-  invite/[token]/     invitation acceptance (password form)
-  auth/               login, sign-up, forgot-password, update-password, confirm, error
-  api/
-    super-admin/      organizations, users, roles
-    admin/            event(s), teams, criteria, event-judges, invitations, results (+ export, export-judge-scores, export-comments), users, sync-users
-    judge/            event(s), teams, scores, completion, organizations
-    participant/      events, registration, teams (create, join, leave, members, regenerate-code, remove a member)
-    invite/           validate, accept, verify
-    organizations/    public listing
-    settings/         password
-    submissions/      team proposals (disabled)
-components/           shared UI (ui/ = shadcn primitives)
-lib/
-  auth/               authServer, org scoping, participant guards, invitation helpers
-  db/                 schema.ts, client, errors.ts (unique-violation helper)
-  supabase/           server, browser and middleware clients
-  utils/              api-errors.ts, csv.ts, join-code.ts
-  config.ts           feature flags
-scripts/              setup, seed, migration, backup and compare scripts
-supabase/migrations/  consolidated_setup.sql + features/00N_*.sql
-tests/                Vitest specs (tests/unit/**), Playwright specs (tests/e2e/**)
-AI/, backend/         optional proposal pre-screening service (not deployed)
-```
+### Request flow
 
-## Database
+The application uses the Next.js App Router. UI pages and components live under `app/`; backend endpoints are Next.js Route Handlers under `app/api/`. Route handlers authenticate the request, validate input, enforce role/organization/cohort access, perform database operations through Drizzle, and return JSON responses.
 
-Thirteen tables in `lib/db/schema.ts`:
+### Database access
 
-| Table                  | Purpose                                                   |
-| ---------------------- | --------------------------------------------------------- |
-| `organizations`        | Tenants                                                   |
-| `events`               | Events, status, max team size; cascade with organization  |
-| `users`                | Profile row per auth user: role, organization             |
-| `teams`                | Teams: award type, presentation order, join code          |
-| `criteria`             | Weighted criteria per event, technical or business        |
-| `scores`               | One row per judge × team × criterion                      |
-| `event_judges`         | Judge assignments                                         |
-| `invitations`          | Invitation tokens, role, status, expiry, organization     |
-| `event_participants`   | Participant registrations                                 |
-| `team_members`         | Team membership with `is_creator`                         |
-| `organization_members` | Judge ↔ organization membership                           |
-| `submissions`          | Team proposals (feature disabled)                         |
-| `submission_ai_scores` | Pre-screening scores (feature disabled)                   |
+- `lib/db/schema.ts` is the Drizzle schema source.
+- `lib/db/index.ts` creates/exports the database client.
+- `lib/db/errors.ts` contains database constraint/error helpers.
+- `lib/auth/` contains server-side authentication and authorization helpers.
+- `lib/utils/api-errors.ts` standardizes API error responses.
 
-Enums: `event_status`, `user_role`, `criteria_category`, `team_award_type`, `invitation_role`, `invitation_status`. Functions: `check_user_role`, `get_user_organization`, `handle_new_user` (trigger on `auth.users`).
+Prefer using existing helpers instead of implementing a new authentication, authorization, or error-handling pattern in an individual route.
 
-Migrations: `consolidated_setup.sql` is the base; `features/` holds `001_invite-link`, `002_multi-tenant-participants`, `003_submissions`, `004_remove-learnworlds`, `005_align-constraints`. Every schema change is a new numbered file, applied to the test database first, compared, then applied to production with the identical file. Unique constraints are named differently in the two environments (`*_key` vs `*_unique`); code matches on the columns a constraint covers (`lib/db/errors.ts`), never on its name.
+### Supabase
 
-## Security
+Supabase provides authentication and Postgres hosting. Client creation is separated by execution context:
 
-- Every API route starts with `authServer.require<Role>()`; admin routes add `getAdminOrgId()` and `requireEventInOrg()`.
-- Roles are isolated: a super admin cannot open `/admin`, an admin cannot open `/super-admin`. An unauthenticated page request redirects to `/auth/login`; an unauthenticated API request answers `401` JSON (`error_code: UNAUTHORIZED`), and the app shows "Your session has expired" instead of an empty list.
-- Row Level Security on every table.
-- Invitation tokens are random UUIDs; a link is single use and expires.
-- Judges only see and score the events they are assigned to; teams lock while an event is `active`.
+- `lib/supabase/client.ts` — browser client.
+- `lib/supabase/server.ts` — server client.
+- `lib/supabase/middleware.ts` and root `middleware.ts` — session/middleware integration.
+
+The service-role key is for trusted server-side operations and test setup only. It bypasses normal user-level RLS protections and must never be sent to client code.
+
+### Sanity
+
+Sanity stores and serves structured course content. The clients are separated by use:
+
+- `lib/sanity/client.ts` — public/CDN client.
+- `lib/sanity/server-client.ts` — server-side read client.
+- `lib/sanity/write-client.ts` — authenticated write client used for content editing.
+
+### Mux
+
+Mux handles video uploads, asset status, and playback. Relevant code lives in `lib/mux/` and `app/api/teacher/mux/`. Learner playback uses a server endpoint to obtain signed playback access; do not expose Mux API credentials or signing keys to the browser.
+
+## Classroom Portal
+
+### Main UI locations
+
+- `app/classroom/learner/` — learner-facing dashboard, catalogue, course/module/lesson views, discussions, and Meet the Class.
+- `app/classroom/teacher/` — teacher-facing course management, lesson editor, discussions, and Meet the Class.
+- `app/classroom/components/shared/` — shared classroom layout, sidebar/navigation, comments, discussions, profiles, and class components.
+- `app/admin/components/cohort-management.tsx` — admin cohort management interface.
+
+### Course content model
+
+The Drizzle schema contains `courses`, `modules`, and `lessons`, with learner progress tracked in `learner_progress`. Course and lesson content is integrated with Sanity; video assets and playback are integrated with Mux. Read the teacher and learner API handlers before changing the content model or the relationship between database records and Sanity documents.
+
+### Learner functionality
+
+The learner API is under `app/api/learner/`. It includes catalogue and course retrieval, lesson retrieval, file preview, video-token issuance, and progress retrieval/updates. Course and lesson comments use the separate `/api/comments/` endpoints.
+
+### Teacher functionality
+
+The teacher API is under `app/api/teacher/`. It includes course, module, and lesson management; image/file asset uploads; and Mux upload/asset/webhook endpoints. Teacher content writes depend on the Sanity write token and the configured Mux credentials for video workflows.
+
+### Comments and profiles
+
+Course and lesson comments are separate resources backed by `course_comments` and `lesson_comments`. Shared comment UI is under `app/classroom/components/shared/comments/`. Profile and avatar endpoints/components are separate from the course content APIs.
+
+## Cohorts and discussions
+
+Cohorts group learners and teachers for classroom discussion. The main implementation is spread across:
+
+- `app/admin/components/cohort-management.tsx` — admin-facing cohort management UI.
+- `app/api/cohort/` — cohort listing/creation, cohort detail/update/archive, membership, teacher assignment, and people-directory APIs.
+- `lib/classroom/cohorts.ts` — cohort validation and access-control helpers.
+- `app/api/discussions/` — cohort discussion feed, individual discussion operations, and replies.
+- `lib/classroom/discussions.ts` — discussion role checks, cohort authorization, date-window checks, and request validation.
+- `app/classroom/components/shared/discussions/` — shared discussion UI.
+- `app/classroom/learner/discussions/` and `app/classroom/teacher/discussions/` — role-specific discussion pages.
+
+### Cohort access rules in the current implementation
+
+- Admins can access all cohorts.
+- Teachers can access cohorts to which they are assigned through `cohort_teachers`.
+- Learners can access only a cohort where they have an active membership in `cohort_memberships`.
+- Historical membership statuses do not grant current discussion access.
+- Discussion access is additionally limited to cohorts with `active` status and the current date within the cohort's configured start/end date window, interpreted in the cohort timezone.
+
+Cohort statuses are `draft`, `active`, `completed`, and `archived`. Membership statuses are `active`, `completed`, `withdrawn`, and `transferred`. Cohort names are validated against the `Cohort n` naming convention.
+
+Before changing cohort membership or discussion permissions, read `lib/classroom/cohorts.ts` and `lib/classroom/discussions.ts`, then verify the corresponding API route. These checks are security boundaries, not just UI visibility rules.
+
+## API route map
+
+All backend routes are Next.js Route Handlers under `app/api/`. The following is a high-level index; inspect the route source for supported HTTP methods, payloads, response shapes, and authorization rules.
+
+| Route prefix          | Responsibility                                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `/api/admin/`         | Organization-scoped event administration, teams, criteria, judge assignments, invitations, users, results, and CSV exports |
+| `/api/super-admin/`   | Platform-level organization and user administration                                                                        |
+| `/api/judge/`         | Assigned event, team, scoring, completion, and organization access                                                         |
+| `/api/participant/`   | Event discovery/registration and team create/join/update/leave/member management                                           |
+| `/api/learner/`       | Learner catalogue, courses, lessons, progress, file preview, and video playback token                                      |
+| `/api/teacher/`       | Course/module/lesson management, asset upload, and Mux workflows                                                           |
+| `/api/cohort/`        | Cohorts, cohort membership, teacher assignments, and people directory                                                      |
+| `/api/discussions/`   | Cohort discussion feed, individual discussion operations, and replies                                                      |
+| `/api/comments/`      | Course and lesson comments                                                                                                 |
+| `/api/classroom/`     | Classroom member directory                                                                                                 |
+| `/api/profile/`       | User profile and avatar management                                                                                         |
+| `/api/user-roles/`    | Assigned and active role information/switching                                                                             |
+| `/api/invite/`        | Invitation validation and acceptance                                                                                       |
+| `/api/organizations/` | Public organization listing                                                                                                |
+| `/api/settings/`      | Account settings such as password changes                                                                                  |
+| `/api/auth/`          | Auth callback and sign-up completion                                                                                       |
+| `/api/submissions/`   | Optional team proposal submission endpoint; currently feature-disabled                                                     |
+
+## Authentication and authorization
+
+Supabase Auth identifies the signed-in user. Application role and organization information is loaded from the application's database. The role model supports `super_admin`, `admin`, `judge`, `participant`, `teacher`, and `learner`.
+
+The `user_roles` table supports role assignments independently of the active role on the user record. Role-protected helpers in `lib/auth/` check both the active role and the corresponding assignment. The user can have multiple assigned roles while using one active role at a time.
+
+Other authorization boundaries include:
+
+- Admin APIs scope event operations to the admin's organization.
+- Judges can access only events to which they are assigned.
+- Participant team operations validate registration, membership, event status, and team rules.
+
+When adding a route, follow the established `authServer` and API error patterns. Add tests for unauthenticated access, wrong roles, cross-organization/cohort access, validation failures, and successful operations as appropriate.
+
+## Email behaviour
+
+There is no SMTP provider and none is planned; the Supabase built-in mailer allows two emails per hour for the whole project, so every email-dependent control is switched off (`EMAIL_FEATURES_ENABLED` in `lib/config.ts`):
+
+- Login and sign-up offer the password form only.
+- Invitation links do not send anything: the admin copies the link, the invitee opens it and chooses a password.
+- `/auth/forgot-password` tells the user to contact the organizer. The account holder sets a new password for the user in the Supabase dashboard (Authentication → Users); the dashboard's "send password recovery" option is not used because it sends an email.
+
+## Feature flags
+
+| Flag                     | Value   | Effect                                                                                      |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| `EMAIL_FEATURES_ENABLED` | `false` | Hides passwordless login/sign-up, the forgot-password form and the OTP invitation step      |
+| `SUBMISSIONS_ENABLED`    | `false` | Hides the team proposal form; `POST /api/submissions` answers 404; scorer is never called   |
+
+Both are compile-time constants; the code behind them is kept, not deleted.
 
 ## Testing
 
@@ -237,7 +396,7 @@ Two automated layers, plus a scripted manual pass:
 | Unit       | Vitest     | `tests/unit/**` | Pure helpers and every route handler under `app/api/**`, with the database and auth mocked                       |
 | End to end | Playwright | `tests/e2e/**`  | Real browser against `npm run dev` (or the production build) and the test Supabase project, one context per role |
 
-### Unit tests (Vitest)
+### Unit tests
 
 ```bash
 npm run test:unit                                   # all specs
@@ -251,61 +410,42 @@ Configuration: `vitest.config.ts` (`environment: node`, `@/*` alias, `@vitest/co
 
 #### Helpers (`tests/unit/test-utils/`)
 
-| File                 | Provides                                                                                                                                                                                                                                                                    |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File                 | Provides                                                                                                                                                                                                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mock-db.ts`         | `buildDbMock()` (the shape for `vi.mock('@/lib/db')`: `select`, `selectDistinct`, `insert`, `update`, `delete`, `execute`, `transaction`), `mockSelectSequence` (one result per `db.select()` call, in order), `buildMutationMock`, `buildFailingMutationMock`, `resetDbMock` |
-| `mock-request.ts`    | `mockRequest(url, { method, body })` and `mockParams({...})` for Next 15 route handlers                                                                                                                                                                                     |
-| `route-harness.ts`   | `buildAuthServerMock` / `signInAs` / `signOut` (the `authServer` object for `vi.mock('@/lib/auth')`), `buildOrgMock` / `scopeToOrg` (`getAdminOrgId`, `requireEventInOrg`), `uniqueViolation(constraint)`, `expectApiError(response, status, code)`, `expectJson`         |
-| `results-fixture.ts` | The verification runbook §3 dataset in the shape `lib/db/results.ts` returns                                                                                                                                                                                                |
+| `mock-request.ts`    | `mockRequest(url, { method, body })` and `mockParams({...})` for Next 15 route handlers                                                                                                                                                                                       |
+| `route-harness.ts`   | `buildAuthServerMock` / `signInAs` / `signOut` (the `authServer` object for `vi.mock('@/lib/auth')`), `buildOrgMock` / `scopeToOrg` (`getAdminOrgId`, `requireEventInOrg`), `uniqueViolation(constraint)`, `expectApiError(response, status, code)`, `expectJson`             |
+| `results-fixture.ts` | The verification runbook §3 dataset in the shape `lib/db/results.ts` returns                                                                                                                                                                                                  |
+          
+### End-to-end tests
 
-#### Spec layout
+Playwright tests live in `tests/e2e/`. They exercise the real application in a browser against a dedicated Supabase test project.
 
-- `tests/unit/lib/*.spec.ts` — one file per helper module: `api-client` (`apiFetch`/`apiDownload` turn a redirect, a non-JSON 2xx or a 401 into the session-expired error), `api-errors` (every `handleRouteError` mapping, `Object.hasOwn` guard, `sendApiError` extras), `auth-org`, `auth-participant`, `auth-server` (`authServer.require*` per role), `csv` (quoting, the formula guard, filenames), `db-errors` (both constraint naming styles), `invitation` (validity, expiry, the acceptance transaction, existing-account helpers, organization-scoped case-insensitive lookup), `join-code`, `results` (the runbook dataset S0 and M1–M5, `rankTeamTotals` ties, exact rounding), `schema` (NOT NULL columns and indexes the databases carry).
-- `tests/unit/api/**/route.spec.ts` — one file per route handler, mirrored from `app/api/**/route.ts` with `[param]` written as kebab-case (`app/api/admin/events/[eventId]/route.ts` → `tests/unit/api/admin/events/event-id/route.spec.ts`). Each covers, where the route has them: unauthenticated → 401, wrong role → 403, admin route with an event of another organization → 404, one validation failure → 400 with its `error_code`, the happy path (envelope and status), plus the route's own rules (event DELETE refuses non-`setup`, PUT changes only the fields present and validates `maxTeamSize`, POST creates in `setup` only, scores POST rejects `5.5` and non-applicable criteria, completion counts applicable rows only, team create maps 23505 to `DUPLICATE_TEAM_NAME` / a join-code collision to 409, reorder temporaries are deterministic, the role route refuses a super admin, another organization's admin, a judge without membership and a participant outside the organization's events, sync-users takes the role from the invitation then the metadata, the rankings export carries `Tied`, the comments export lists counted rows, a creator removes a member only while the event is open, invite accept never touches an existing account without its own session).
-- `tests/unit/route-specs.spec.ts` — fails when a route file has no spec at the mirrored path.
+Before running E2E tests:
 
-#### Writing a route spec
+1. Point `.env.local` at the dedicated **test** Supabase project.
+2. Set `ALLOW_TEST_UTILITIES=true` in that test-only environment.
+3. Ensure `SUPABASE_SERVICE_ROLE_KEY` is configured for the test project.
+4. Ensure the app's other required environment variables are present.
+5. Start the application with `npm run dev` in a separate terminal.
+6. Install Chromium if needed: `npx playwright install chromium`.
 
-```ts
-vi.mock('@/lib/auth', async () => {
-  const { buildAuthServerMock } = await import('@/tests/unit/test-utils/route-harness');
-  return { authServer: buildAuthServerMock() };
-});
-vi.mock('@/lib/auth/org', async () => {
-  const { buildOrgMock } = await import('@/tests/unit/test-utils/route-harness');
-  return buildOrgMock();
-});
-vi.mock('@/lib/db', async () => {
-  const { buildDbMock } = await import('@/tests/unit/test-utils/mock-db');
-  return { db: buildDbMock() };
-});
-// then: signInAs(auth, fakeUser('admin')); scopeToOrg(orgMock); mockSelectSequence(dbMock.select, [rows], …)
+Then run:
+
+```bash
+npm run test:e2e
 ```
 
-`mockSelectSequence` queues one result per `db.select()` call in the order the handler makes them; `db.transaction` runs its callback against the same mock, so `tx.select()` draws from the same queue.
+`playwright.config.ts` sets `testDir` to `tests/e2e`, uses one worker, disables full parallelism, sets a 90-second test timeout, and loads `.env.local` before setup. It defines separate projects for the general Chromium suite and the classroom teacher/learner lifecycle.
 
-### End-to-end tests (Playwright)
+The global setup in `tests/e2e/global-setup.ts` creates or repairs the configured E2E accounts, prepares the `QA Organization`, clears leftover QA events, signs the accounts in through the UI, and saves browser storage states under `tests/e2e/.auth/`. The service-role helper refuses to load unless `ALLOW_TEST_UTILITIES=true`.
 
-#### Environment
-
-- A running dev server: `npm run dev` (default `http://localhost:3000`, override with `BASE_URL`).
-- `.env.local` pointing at the **test** Supabase project with `ALLOW_TEST_UTILITIES=true`; the service-role helpers in `tests/e2e/support/supabase-admin.ts` refuse to load without the flag.
-- Browsers: `npx playwright install chromium` for local runs (the config lists Chromium, Firefox and WebKit; CI installs all three with `--with-deps`).
-
-#### Configuration (`playwright.config.ts`)
-
-`testDir: ./tests/e2e`, `globalSetup: ./tests/e2e/global-setup.ts`, `workers: 1`, `fullyParallel: false`, 90 s per test, `retries: 2` on CI, HTML reporter, trace on first retry.
-
-#### Accounts and global setup
-
-`tests/e2e/support/accounts.ts` defines six accounts (admin, judge 1–3, participant A and B, super admin) from the `*_EMAIL` / `*_PASSWORD` variables in `.env.local`, with `*@test.com` defaults. `global-setup.ts` runs once per `playwright test` invocation: it creates or repairs every account through the service-role API (admin in the `QA Organization`, judges as its members, roles as expected), deletes any leftover `QA-` event, signs each account in through the login form and saves its storage state to `tests/e2e/.auth/<role>.json` (git-ignored). Specs open a browser context per role with `contextFor(browser, 'judge1')` and call the API as a role with the `adminApi` / `judge1Api` / … fixtures from `tests/e2e/support/fixtures.ts`. Anything that goes through the login form uses `submitLoginForm` (`tests/e2e/support/login.ts`), which re-fills the controlled inputs if hydration reset them (WebKit).
-
-Every spec builds its own `QA-<name>-<random>` event through the admin API (`tests/e2e/support/api.ts`: `createEvent`, `addCriterion`, `addTeam`, `assignJudges`, `setEventStatus`, `postScore`, `results`, `parseCsv`) and deletes it in `afterAll` (`deleteEvent` walks the status back to `setup` first). Specs whose steps build on each other are `serial`, so a failure skips the rest instead of rerunning the setup. Sign-out revokes every session of an account, so the login spec signs in and out with throw-away accounts and leaves the shared storage states alone.
+Account definitions and optional environment overrides are in `tests/e2e/support/accounts.ts`. The configured roles are admin, three judges, two participants, super admin, learner, and teacher. The classroom learner project has a seed setup and cleanup lifecycle; do not remove or bypass it without understanding the dependent specs.
 
 #### Running
 
 ```bash
-npx playwright test --project=chromium                                  # everything (about 13 minutes)
+npx playwright test                                                     # everything (about 24 minutes)
 npx playwright test --grep @smoke --project=chromium                    # login-roles, event-lifecycle, scoring
 npx playwright test tests/e2e/judge/scoring.spec.ts --project=chromium  # one spec
 npx playwright test tests/e2e/admin/results.spec.ts --project=chromium --debug
@@ -343,20 +483,6 @@ The burst prints one line (`burst: 400 requests, 0 non-200, p50 … ms, p95 … 
 | `super-admin/organizations.spec.ts`        | Create an organization; invite an admin who accepts with a password and lands on the new organization's dashboard; change a user's role; list users                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `runbook/full-pass.spec.ts` (`RUNBOOK=1`)  | The verification runbook Phase A–H as one continuous pass with the §3 dataset, the three CSVs, M1–M5, C12/C13, D11/D12, E9, F10/F11, H6–H12 (role guard, reorder stress, old verify URL, expired session, the status guards for teams and criteria while `active`, the super admin refused to delete a scored judge, two admin creates at once), an invitation link, sync-users, and the §6 row-count check back to baseline; skipped unless `RUNBOOK=1` is set                                                                                                                                                                                             |
 
-### Manual verification
-
-`documents/2026/4-VERIFICATION-RUNBOOK.md` Part II is the script for the manual pass on the test database and for the production dry run with a throw-away `QA-` event; its §3 dataset is the same one the results specs assert. Part III of the same file is the event-day guide. `documents/` is an internal working folder and is not in the repository.
-
-## Continuous integration
-
-Five workflows run on every pull request:
-
-- `lint-and-format.yml` — ESLint and Prettier
-- `typecheck.yml` — `tsc --noEmit`
-- `unit-tests.yml` — Vitest
-- `build.yml` — `npm run build`, so type and lint errors cannot deploy
-- `playwright.yml` — builds the CI database from scratch (`npm run db:setup:seed`, `npm run db:update`), starts `npm run dev`, waits for port 3000, runs `npx playwright test` (all three browser projects); uploads `playwright-report/` and `server.log` on failure (kept 3 days)
-
 ## License
 
-See `LICENSE`.
+See [LICENSE](./LICENSE).
